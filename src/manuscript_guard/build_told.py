@@ -62,6 +62,7 @@ BEFORE = (REFRESH, OPEN_REPOSITORY, MARKED_UP_NOTE, NAMES_NOT_READ)
 #: Why a build stopped before it had made what it was asked for.
 OPTIONS = "options"
 PROJECT = "project"
+IN_CONFIDENCE = "in-confidence"
 CHECKS = "checks-failing"
 NO_PANDOC = "pandoc-missing"
 NO_LATEX = "latex-missing"
@@ -73,8 +74,8 @@ NOT_MARKED_UP = "marked-up"
 LATEX = "latex"
 BUILD = "build"
 UNEXPECTED = "unexpected"
-ERRORS = (OPTIONS, PROJECT, CHECKS, NO_PANDOC, NO_LATEX, NO_ZOTERO, HELD_OPEN, NOT_WRITTEN,
-          MISREAD, NOT_MARKED_UP, LATEX, BUILD, UNEXPECTED)  # fmt: skip
+ERRORS = (OPTIONS, PROJECT, IN_CONFIDENCE, CHECKS, NO_PANDOC, NO_LATEX, NO_ZOTERO, HELD_OPEN,
+          NOT_WRITTEN, MISREAD, NOT_MARKED_UP, LATEX, BUILD, UNEXPECTED)  # fmt: skip
 
 #: The steps a build says under `serve`, in order (`auditing.progress`). `supplement` only where
 #: there is one; a PDF's build says the first two, since LaTeX makes its documents in one run, and
@@ -265,13 +266,16 @@ def code_of(exc: Exception, otherwise: str) -> str:
     return next((code for cls, code in classes if isinstance(exc, cls)), otherwise)
 
 
-def raised(exc: Exception) -> None:
+def raised(exc: BaseException) -> None:
     """The build ended with an error `cli.main` says."""
     from manuscript_guard.build.document import BuildError
+    from manuscript_guard.confidential import Confidential
     from manuscript_guard.contracts import ContractError
     from manuscript_guard.diagnostics import crashes
 
-    if isinstance(exc, (BuildError, ContractError)) or crashes.on_purpose(exc):
+    if isinstance(exc, Confidential):
+        stopped(IN_CONFIDENCE, str(exc))
+    elif isinstance(exc, (BuildError, ContractError)) or crashes.on_purpose(exc):
         stopped(code_of(exc, BUILD), str(exc))
     else:
         stopped(UNEXPECTED, f"{type(exc).__name__}: {exc}")

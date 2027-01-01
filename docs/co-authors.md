@@ -228,6 +228,13 @@ is built, places each again
 only where its text reads as it did, and lists the others after the paper with the words they
 were made on; they are still sent.
 
+**To see what a file says before it is recorded**, add `--dry-run` to `checker import`. It prints
+whose the file is, whether it comes from a page made here or only says so, each answer that says
+something is wrong, each that would take the place of an answer they gave before, and what would be
+recorded and filed; and it writes nothing. The line it ends on gives a fingerprint: with `--agreed`
+and it, the import records exactly what you saw, or nothing where the file, the paper or the record
+changed in between so that it would do anything else.
+
 `checker import` files each note with that person's comments from Word on the same build
 (`review/comments/manuscript-<build>/<person>.yaml`), as a comment from Word is filed, and says
 how many it filed. A note on a paragraph the build tagged is placed by its file and line where

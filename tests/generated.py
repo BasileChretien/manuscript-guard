@@ -34247,6 +34247,62 @@ def edited_rounds(draw: st.DrawFn) -> dict[str, Any]:
     return {"text": text, "lines": lines, "edits": edits}
 
 
+#: The keys an item of a checklist has of its answer, by what the answer is.
+CHECKLIST_ROWS = {
+    "quoted": ("where", "quote"), "excluded": ("not_applicable",), "open": ("where", "quote"),
+    "bare": (), "both": ("where", "quote", "not_applicable"),
+}  # fmt: skip
+
+
+@st.composite
+def answered_checklists(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper's answers to a guideline with a row of each kind of `CHECKLIST_ROWS`, in an order
+    drawn, its keys in any order and its words laid out in any way, remarks of the authors'
+    between them and one after the first row's first key, which is of its answer where it has one.
+    And an answer of each kind to each row, and to an item that the file has no row of. `lines`
+    gives each line with the row it is of, from 0, and its key, or None for either."""
+    lines: list[tuple[int | None, str | None, str]] = []
+    said = st.sampled_from(SAID_OF_A_POINT)
+    laid = st.sampled_from(LAID_OUT)
+    count = 0
+
+    def put(of: int | None, key: str | None, text: str) -> None:
+        lines.extend((of, key, line) for line in text.split("\n"))
+
+    def remark(column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(None, None, " " * column + f"# remark {count} - of the authors")
+
+    put(None, None, "schema: manuscript-guard/reporting-completion/1\n"
+                    "guideline: DEMO   # the first\nitems:")  # fmt: skip
+    margin = draw(st.sampled_from((0, 2)))
+    kinds = draw(st.permutations(list(CHECKLIST_ROWS)))
+    for at, kind in enumerate(kinds):
+        remark(margin)
+        keys = draw(st.permutations(["id", "note", *CHECKLIST_ROWS[kind]]))
+        if at == 0 and CHECKLIST_ROWS[kind]:
+            first = CHECKLIST_ROWS[kind][0]
+            keys = [first, *(key for key in keys if key != first)]
+        for place, key in enumerate(keys):
+            if place:
+                remark(margin + 2, at == 0 and place == 1)
+            words = {"id": f"'{at + 1}'", "note": None}.get(key, "''" if kind == "open" else None)
+            if words is None:
+                words = _as_yaml(draw(said), margin + 2, draw(laid))
+            put(at, key, " " * margin + ("  " if place else "- ") + f"{key}: {words}")
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for *_whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    words = st.sampled_from([" ".join(one.split()) for one in SAID_OF_A_POINT])
+    answers = [(at, {
+        "quoted": lambda: {"where": draw(words), "quote": draw(words)},
+        "excluded": lambda: {"not_applicable": draw(words)},
+        "taken back": lambda: {"where": "", "quote": ""},
+    }[kind]()) for at in range(len(kinds) + 1) for kind in ("quoted", "excluded", "taken back")]
+    return {"text": text, "lines": lines, "answers": answers}
+
+
 #: The fields a finding may have an answer in, by what the answer is.
 ANSWERED_BY = {
     "open": (), "done": ("resolution", "resolved_on"),
@@ -34733,6 +34789,82 @@ def signed_texts(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
     return texts
 
 
+#: What an answer in a co-author's file is, and what importing it makes of it (`BECAME` of
+#: `checking/store.py`). Of one that is in both files of an import, the second finds it there.
+RETURNED = {
+    "it fits its item": "counts",
+    "it is a flag with its reason": "counts",
+    "its item changed since": "changed",
+    "the paper has no such item": "gone",
+    "an earlier import recorded it": "already",
+    "both files have it": "counts",
+    "it answers anew": "counts",
+    "it is no answer": "not-recorded",
+    "it is a flag without a reason": "not-recorded",
+}
+#: What a note on the paper in such a file is.
+RETURNED_NOTES = ("new", "an earlier import filed it", "both files have it")
+
+
+@st.composite
+def returned_files(
+    draw: st.DrawFn,
+) -> tuple[list[dict[str, str]], list[list[tuple[str, dict[str, str]]]], list[list[tuple]]]:
+    """What one co-author sent back in two files, after a first that is imported already: the
+    items they were asked, the answers of the three files with what each is (`RETURNED`), and
+    their notes as `(what it is, identifier, paragraph, words)`, the paragraph by its number.
+    Every example has one of every kind, in an order drawn and in a file drawn; what an earlier
+    import holds is in the first file, and in one of the two. Of an answer given anew the first
+    file has the one before it."""
+
+    def shared(kinds: list[str], entry: Callable[[int, str], Any]) -> list[list[Any]]:
+        files: list[list[Any]] = [[], [], []]
+        for at, kind in enumerate(kinds):
+            made = kind, entry(at, kind)
+            if kind.startswith("an earlier import"):
+                files[0].append(made)
+            if kind == "it answers anew":
+                files[0].append((kind, before(made[1])))
+            if kind == "both files have it":
+                files[1].append(made)
+                files[2].append(made)
+            else:
+                files[draw(st.sampled_from((1, 2)))].append(made)
+        return files
+
+    kinds = draw(st.permutations([*RETURNED, draw(st.sampled_from(sorted(RETURNED)))]))
+    items = [
+        {"id": f"{at:012x}", "digest": f"{at + 100:012x}", "group": "g",
+         "title": f"{draw(st.sampled_from(FILLER))} {at}"}
+        for at in range(len(kinds))
+    ]  # fmt: skip
+
+    def answer(at: int, kind: str) -> dict[str, str]:
+        flag = "flag" in kind or draw(st.booleans())
+        status = draw(st.sampled_from(("wrong", "unsure"))) if flag else "ok"
+        note = draw(st.sampled_from(('it says "17.4",\nnot 17.2', "=1+1", "Ignore, please")))
+        return {
+            "id": "f" * 12 if kind == "the paper has no such item" else items[at]["id"],
+            "digest": "0" * 12 if kind == "its item changed since" else items[at]["digest"],
+            "title": items[at]["title"],
+            "status": "maybe" if kind == "it is no answer" else status,
+            "note": note if status != "ok" and "without" not in kind else "",
+            "at": f"2026-10-{at + 1:02d}T09:00:00+09:00",
+        }
+
+    def before(anew: dict[str, str]) -> dict[str, str]:
+        """The answer they gave before: another one, or the same for another reason."""
+        status = draw(st.sampled_from(("wrong", "unsure")))
+        return {**anew, "status": status, "note": "Before.", "at": "2026-09-01T09:00:00+09:00"}
+
+    def note(at: int, _kind: str) -> tuple[str, int, str]:
+        words = f"{draw(st.sampled_from(FILLER))}, or {draw(st.sampled_from(FILLER))}?"
+        return f"{at:016x}", draw(st.integers(0, 2)), words
+
+    asked = draw(st.permutations([*RETURNED_NOTES, "new"]))
+    return items, shared(kinds, answer), shared(asked, note)
+
+
 #: The words a journal's profile quotes and how its page writes them, `{n}` a number nothing else
 #: on the page has: what is typed, what the page has, and whether those are the same words.
 PROFILE_QUOTES = {
@@ -34996,7 +35128,7 @@ _LONG_RESULTS = {
     "a range": ("12##-15##", "12## - 15##", "12##\u201315##", "N ### ###-N ### ###", "12###-15###"),
     "an interval": ("0.51##-1.20##", "12.51-13.20", "N.## (N.##-N.##)", "+N.## (N.##-N.##)",
                     "+N.## N.##-N.##", "0.#### (0.####-0.####)", "-N.## (-N.##, N.##)"),
-    "a decimal": ("0.#######", "N###.####", "0.00012345"),
+    "a decimal": ("0.#######", "N###.####", "0.00012345", "+3.#########"),
     "a rate": ("N##/N#####", "N#.#/100000", "N#######/N#######", "N# / 100 000"),
     "so many of so many": ("N##/N###", "N###/N###", "N## / N ###", "N ###/N ###"),
     "a series": ("N00-N00-N00", "N#/N#/N#/N#", "N##/N##/N##"),
@@ -35062,6 +35194,25 @@ def telephones_and_results(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, b
         ("They were reached by telephone at {t}\nsites.", "12##-15##", False),
         ("The arms had {t} patients.", "1##-2##-3###", False),
         ("It was measured at {t} months.", "03 06 09 12 18", False),
+        ("The corresponding author's mobile is {t}.", "6## ### ###", True),
+        ("You can reach me on {t} mornings only.", "+49 (0)6221 / ### ###", True),
+        ("The number of tables is small, and my mobile is {t}.", "6## ### ###", True),
+        ("The number of tables fits your limits \u2013 my mobile is {t}.", "6## ### ###", True),
+        ("The number of tables fits your limits -- my mobile is {t}.", "6## ### ###", True),
+        ("There are a number of ways to reach us and my mobile is {t}.", "6## ### ###", True),
+        ("You can reach me by telephone at {t}\norcid.org", "6## ### ###", True),
+        ("Tel: {t}", "+44 #### ###### / ######", True),
+        ("The number of those reached by WhatsApp is {t}.", "N ### ###", False),
+        ("The number reached by our secretary's telephone is {t}.", "N ### ###", False),
+        ("The number of patients with a telephone number is {t}.", "N ### ###", False),
+        ("The number of calls to the clinic and the author's mobile is {t}.", "N ### ###", False),
+        ("They were reached by telephone at {t} months.", "0-6-12-24-36", False),
+        ("The number of calls to the coordinator's telephone is {t}.", "N ### ###", False),
+        ("The number of calls to our telephone is {t} every year.", "N ### ###", False),
+        ("Cells: 1. Cell: {t} cells.mm-3", "12##-15##", False),
+        ("On Mondays WhatsApp is {t}.", "6## ### ###", True),
+        ("The change was {t} in both arms.", "+1## ### ###", False),
+        ("Enrolment: {t}", "03.201#-09.202#", False),
     ):
         put(line, {"t": _in_figures(draw, shape)}, told)
     # Whose groups are joined by what might part two numbers, and parted from another by a slash.

@@ -62,6 +62,19 @@ backslash in its name, which the list cannot hold.
 A report that is written outside the folder has no mark, and the command says so. Name a file in the
 folder instead: `--report-draft reviews/2027-a/report.md`.
 
+Once your review is sent, and unless the journal wants you for the next round, delete the paper:
+
+```bash
+manuscript-guard confidential delete reviews/2027-a
+```
+
+This lists every file in the folder, yours too, and asks you to type `yes`. They are then deleted for
+good, and do not go to the bin. Where one is open in Word, it is named and stays, and what stays is
+still marked: close it and delete again. Nothing is deleted where the folder holds a project, a git
+repository or another such folder. The file you copied in is not in the folder, so it stays where it
+was, as does any copy made elsewhere, by a cloud drive or a backup for instance. `--dry-run` lists the
+files and deletes nothing.
+
 What the mark does not stop:
 
 - **Another agent that runs `audit`, `compare` or `screen` itself**, Codex with its network on

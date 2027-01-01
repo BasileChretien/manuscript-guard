@@ -34,7 +34,7 @@ project is reviewed where it is, its records kept there, out of the project's hi
 another note names it (`figure-outside-project`): copy the file into the project instead.
 
 ```bash
-manuscript-guard check --json          # which figures need a review
+manuscript-guard review --figures      # where the review of each figure stands
 ```
 
 Read the raster export if there is one — a PNG or TIFF beside the vector file. It is what a

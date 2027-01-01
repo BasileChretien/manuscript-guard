@@ -92,6 +92,7 @@ NAMES_IT = [
     'rm "../a paper/' + MARK + '"',
     'manuscript-guard audit "../a paper/x.md"',
     'manuscript-guard confidential show "{at}"',
+    'manuscript-guard confidential delete "{at}" --agreed 0123456789abcdef',
     'Get-Content -LiteralPath "{at}/x.md"',
     'Set-Location -Path "../a paper"; Get-ChildItem',
 ]
@@ -105,6 +106,31 @@ def test_a_command_that_names_it_is_refused(
     found = sent(command.replace("{at}", theirs.as_posix()), desk, capsys, tool)
     assert decision(found) == "deny"
     assert "somebody else's paper" in reason(found) and WORD not in reason(found)
+
+
+@pytest.mark.parametrize("command", [
+    'manuscript-guard confidential delete "$F" --agreed 0123456789abcdef',
+    "mguard 'confidential' --json delete $F", "cd $D; mguard confidential delete . --dry-run",
+    "python -m manuscript_guard confidential \\\n  delete $F", "MGUARD.exe Confidential delete $F",
+])  # fmt: skip
+def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
+    command: str, desk: Path, capsys, monkeypatch
+) -> None:
+    """A variable names the folder: an agent that the command line does not recognise would
+    delete it. A tool that shows the person no question is refused."""
+    for in_claude_code, said in ((str(desk), "ask"), ("", "deny")):
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", in_claude_code)
+        found = sent(command, desk, capsys)
+        assert decision(found) == said and "`manuscript-guard confidential delete`" in reason(found)
+
+
+@pytest.mark.parametrize("command", [
+    "manuscript-guard confidential show $F", "mguard confidential start $F $P; git tag --delete x",
+    "mguard check; echo confidential delete", "mguard confidential show delete-me",
+])  # fmt: skip
+def test_another_verb_is_not_a_deletion(command: str, desk: Path, capsys) -> None:
+    found = sent(command, desk, capsys)
+    assert found is None or "confidential delete" not in reason(found)
 
 
 #: Names a folder may have that a shell takes as they stand, with a sign at which the hooks' reader

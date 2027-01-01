@@ -155,8 +155,10 @@ For each item, in order:
 2. **Propose the sentence** that addresses the item, copied from the manuscript as it is
    written, bindings included (`{{results.n_reports}}`), or from the built document with its
    values. Show it to the author beside the item's text.
-3. **Write it as `quote:` only once the author agrees.** The author decides whether the
-   sentence does what the item asks; the gate only checks that the words are there.
+3. **Write it as `quote:` only once the author agrees**, by hand or with `manuscript-guard
+   checklist STROBE --item 6a --quote '...'`, which finds `where` and writes nothing if the paper
+   does not have the words. The author decides whether the sentence does what the item asks; the
+   gate only checks that the words are there.
 4. **Never invent a quote**, reword one to fit the item, or quote a sentence that only comes
    near it. Where no sentence addresses the item, tell the author the item is not addressed
    yet and what it asks for, and leave `quote:` empty: the warning is then true, and it is the

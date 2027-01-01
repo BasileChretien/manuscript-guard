@@ -79,7 +79,8 @@ def _ai_use(args: argparse.Namespace) -> int:
     """`review --ai-use`: what the records show of a model's work and what the authors
     declare, for the AI-use statement (`gates/ai_use.describe`). It writes nothing."""
     others = (args.record or args.record_figure or args.seal or args.providers or args.run
-              or args.dry_run or args.design or args.suggestions or args.digest or args.files)
+              or args.dry_run or args.design or args.suggestions or args.digest or args.files
+              or args.figures)
     if others:
         print(
             "manuscript-guard: --ai-use lists what the records show of a model's work, on its "
@@ -100,6 +101,27 @@ def _ai_use(args: argparse.Namespace) -> int:
     return 0
 
 
+def _figures(args: argparse.Namespace) -> int:
+    """`review --figures`: each figure and where its reading stands. It writes nothing."""
+    if _given_any(args, _NOT_WITH_FIGURES):
+        print(
+            "manuscript-guard: --figures says where the reading of each figure stands, on its "
+            "own or as data: `review --figures`, `review --figures --json`",
+            file=sys.stderr,
+        )
+        return 2
+    from manuscript_guard import figures_told
+
+    project, _ = load_project(args.path)
+    said = figures_told.told(project)
+    if args.json:
+        print(figures_told.as_json(said))
+        return 0
+    for line in figures_told.lines(said):
+        print(printable(line))
+    return 0
+
+
 #: What `review --seal` takes besides the reviewer: the round, the reading and `--design`.
 #: Every other flag is refused (F15 of the Known-gaps triage): `--digest` was answered and
 #: nothing sealed, and `--verdict pass` was passed over, sealing whatever verdict the record
@@ -108,7 +130,7 @@ _NOT_SEALING = (
     "record", "record_figure", "providers", "run", "dry_run", "digest", "files",
     "submission", "one_each", "yes", "verdict", "summary", "by", "remit", "ai_use",
     "suggestions", "report", "report_check", "audit", "passages", "lookup", "lookup_cache",
-    "json", "agreed", "panel",
+    "json", "agreed", "panel", "figures",
 )  # fmt: skip
 
 
@@ -122,6 +144,10 @@ def _not_sealing(args: argparse.Namespace) -> bool:
 _NOT_WITH_ROUNDS = (
     *(name for name in _NOT_SEALING if name not in ("submission", "json")),
     "seal", "design", "reading", "round",
+)  # fmt: skip
+#: What `review --figures` does not take: all but `--json`.
+_NOT_WITH_FIGURES = (
+    *(name for name in _NOT_WITH_ROUNDS if name != "figures"), "submission",
 )  # fmt: skip
 
 
@@ -164,13 +190,14 @@ def cmd_review(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    if (args.json and not (args.ai_use or args.providers or (args.run and args.dry_run))
+    if (args.json and not (args.ai_use or args.providers or args.figures
+                           or (args.run and args.dry_run))
             and _given_any(args, _NOT_WITH_ROUNDS)):  # fmt: skip
         print(
             "manuscript-guard: --json gives every round as data on its own or with --submission "
-            "(`review --json`), and says as data what --ai-use, --providers or --run --dry-run "
-            "says: `review --ai-use --json`, `review --providers --json`, `review --run --dry-run "
-            "--json`",
+            "(`review --json`), and says as data what --ai-use, --figures, --providers or --run "
+            "--dry-run says: `review --ai-use --json`, `review --figures --json`, `review "
+            "--providers --json`, `review --run --dry-run --json`",
             file=sys.stderr,
         )
         return 2
@@ -209,6 +236,8 @@ def cmd_review(args: argparse.Namespace) -> int:
         return 2
     if args.ai_use:
         return _ai_use(args)
+    if args.figures:
+        return _figures(args)
     if args.design:
         return _design_round(args)
     if args.suggestions:
@@ -2143,117 +2172,34 @@ def cmd_checker(args: argparse.Namespace) -> int:
     co-author to install, sign in or configure anything, and nothing here is particular to a
     model or a vendor: the file is a page, the answers are JSON, the record is a CSV.
     """
-    from manuscript_guard.checking import ItemsError
+    from manuscript_guard import cli_checker
 
-    if getattr(args, "check", None) is not None and args.verb != "recap":
-        print("manuscript-guard: --check belongs to `checker recap`", file=sys.stderr)
+    if why := cli_checker.misplaced(args):
+        print(f"manuscript-guard: {why}", file=sys.stderr)
         return 2
+    return cli_checker.recorded(args, _checker)
+
+
+def _checker(args: argparse.Namespace) -> int:
+    from manuscript_guard import cli_checker
+    from manuscript_guard.checking import ItemsError, told
+
     project, _ = load_project(args.path)
+    notes: list[str] | None = [] if args.json else None
     try:
-        items = _cli()._checking_items(project, args.items, build=args.verb == "build")
+        items = _cli()._checking_items(project, args.items, build=args.verb == "build", told=notes)
     except ItemsError as exc:
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
+        return cli_checker.stops(told.ITEMS, str(exc))
+    finally:
+        for line in notes or ():
+            print(told.note(line))
     if args.verb == "build":
         return _cli()._checker_build(project, items, args)
     if args.verb == "import":
-        return _checker_import(project, items, args)
+        return cli_checker.bring(project, items, args)
     if args.verb == "recap":
         return _checker_recap(project, items, args)
     return _checker_status(project, items)
-
-
-def _checker_import(project, items, args) -> int:
-    from manuscript_guard.checking.register import read_register
-    from manuscript_guard.checking.store import AnswersError, read_answers, record
-
-    if not args.answers:
-        # Without this the missing flag reached `Path.read_text` on `None` and the author
-        # got an AttributeError. A forgotten flag is not a bug in the project.
-        print(
-            "manuscript-guard: checker import needs the files the co-authors sent back: "
-            "`checker import --answers answers-<name>.json [more.json ...]`",
-            file=sys.stderr,
-        )
-        return 2
-    register = read_register(project.root)
-    for path in args.answers:
-        _cli()._screened_first(path)
-    # Every file is read, checked and held to the register before any is recorded: one refused
-    # file leaves the record as it was, and the import can be run again without it.
-    try:
-        read = [read_answers(path, project_root=project.root, project=project,
-                             register=register) for path in args.answers]  # fmt: skip
-    except AnswersError as exc:
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
-    counted, troubled, notes_filed = 0, False, False
-    for answers in read:
-        brought = record(project.root, answers, items)
-        counted += len(brought.recorded)
-        troubled = troubled or bool(brought.stale or brought.unknown or brought.refused)
-        said = [] if brought.claimed is False else [
-            "claimed: the file names no page in checks/bundles.csv, so the name is its word"]
-        if answers.orcid_differs:
-            said.append("ORCID differs from authors.yaml")
-        elif brought.author is False:
-            said.append("not an author in authors.yaml")
-        marks = f" ({'; '.join(said)})" if said else " (from the page built for them)"
-        print(f"{answers.path.name}: {len(brought.recorded)} decision(s) recorded for "
-              f"{brought.by}{marks}")  # fmt: skip
-        if brought.skipped:
-            print(f"  {brought.skipped} answer(s) already recorded, not written again")
-        for called, why in brought.stale:
-            print(f"  recorded, counting for nothing: {called} — {why}; the note is kept")
-        for called in brought.unknown:
-            print(
-                f"  recorded, counting for nothing: {called} — this project has no such item "
-                f"now; a cited sentence edited since the page was built is a new item, to "
-                f"send again"
-            )
-        for called, why in brought.refused:
-            print(f"  not recorded: {called} — {why}")
-        filed, refused = _file_page_notes(project, answers)
-        counted += filed
-        troubled = troubled or refused
-        notes_filed = notes_filed or bool(filed)
-    if notes_filed:
-        print("G11 reports each note until it is answered in its record: what was done in "
-              "`resolution`, or why it is left in `overridden`.")  # fmt: skip
-    # As before: nothing that counts came in, and something was wrong with what did.
-    return 1 if troubled and not counted else 0
-
-
-def _file_page_notes(project, answers) -> tuple[int, bool]:
-    """File the notes an answers file holds, as `import` files a Word copy's comments
-    (`checking/notes.py`), and say what was filed where. How many were filed or added to, and
-    whether a record refused them."""
-    from manuscript_guard.checking import notes
-    from manuscript_guard.filed_comments import FilingError, write_filing
-
-    filed, refused = 0, False
-    for filing in notes.plan(project, answers):
-        where = filing.path.relative_to(project.root).as_posix()
-        if filing.refused:
-            refused = True
-            print(f"  notes from the page not filed in {where}: {filing.refused}.")
-            continue
-        if filing.document is not None:
-            try:
-                write_filing(filing)
-            except (FilingError, OSError) as exc:
-                refused = True
-                print(f"  notes from the page not filed in {where}: {exc}")
-                continue
-            filed += len(filing.added)
-            print(f"  {len(filing.added)} note(s) from the page filed in {where}: "
-                  f"{', '.join(filing.added)}")  # fmt: skip
-        if filing.kept:
-            print(f"  {filing.kept} note(s) from the page filed already in {where}, not again")
-        for identifier in filing.reworded:
-            print(f"  {identifier} reads differently in {answers.path.name}; the record keeps "
-                  f"the words it was filed with.")  # fmt: skip
-    return filed, refused
 
 
 def _checker_recap(project, items, args) -> int:
@@ -2287,12 +2233,13 @@ def _checker_recap(project, items, args) -> int:
 
 
 def _checker_status(project, items) -> int:
-    from manuscript_guard.checking import status
+    from manuscript_guard.checking import status, told
     from manuscript_guard.checking.people import standing_of
     from manuscript_guard.checking.register import read_register
 
     standing = status(project.root, items)
     register = read_register(project.root)
+    told.standing(project, items, standing, register)
 
     def claimed(decision) -> str:
         return "" if decision.bundle in register else " (claimed)"
@@ -2394,6 +2341,13 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         help="write <figure>.review.yaml, with the content digest G10 asks for and never "
         "printed; a figure the manuscript places outside figures/ by its path from the "
         "project's root",
+    )
+    review.add_argument(
+        "--figures",
+        action="store_true",
+        help="print each figure and where its reading stands: who looked at it and what they "
+        "said, that it has changed since, or that nobody has. With --json, with its legend, its "
+        "alternative text and the seven questions, for a program to show",
     )
     review.add_argument(
         "--verdict",
@@ -2682,6 +2636,21 @@ def add_checker(sub: argparse._SubParsersAction) -> None:
     checker.add_argument(
         "--answers", type=Path, nargs="+", help="import: the files the co-authors sent back"
     )
+    checker.add_argument(
+        "--dry-run", action="store_true",
+        help="import: say whose each file is, how far that can be trusted, what they answered "
+        "and what would be recorded, and record nothing",
+    )  # fmt: skip
+    checker.add_argument(
+        "--agreed", metavar="FINGERPRINT", default=None,
+        help="import: record only what --dry-run gave this fingerprint of; where the files, the "
+        "manuscript or the record changed since, nothing is recorded",
+    )  # fmt: skip
+    checker.add_argument(
+        "--json", action="store_true",
+        help="build, import or status: print what was done or found as JSON, and the sentences "
+        "on standard error",
+    )  # fmt: skip
     checker.add_argument(
         "--items", type=Path,
         help="the items file, if not checks/items.json; a relative path is read from the "

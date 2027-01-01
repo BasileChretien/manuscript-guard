@@ -126,11 +126,14 @@ SAID: dict[str, str] = {
     "set package.share data/a.csv": "act", "set package.licence MIT": "act",
     "set package.doi 10.5281/zenodo.1234567": "act",
     "style": "sends", "style --dry-run": "",
+    "confidential show x": "", "confidential delete x": "act",
+    "confidential delete x --dry-run": "",
     "install-skills": "installs", "install-skills --verify": "", "install-skills --dry-run": "",
     "report-issue --title x": "", "report-issue --title x --open": "sends",
     "lsp": "terminal", "serve": "runs terminal", "mcp": "runs terminal",
     "audit a.md": "", "audit a.md --lookup": "sends", "audit a.md --lookup --dry-run": "",
     "fetch STROBE": "sends",
+    "checklist --json": "", "checklist --item 6a --quote x": "",
     "verify": "runs",
     "vault check": "", "vault run": "act runs terminal", "vault release": "act terminal",
     "vault init": "", "vault init --agent-settings": "terminal",
@@ -154,13 +157,15 @@ SAID: dict[str, str] = {
     "review --run --dry-run": "",
     "review --report-check a.md": "", "review --report-check a.md --lookup": "sends",
     "review --report-check a.md --lookup --dry-run": "",
-    "review --suggestions": "",
+    "review --suggestions": "", "review --figures": "", "review --figures --json": "",
     "review --answer r1 --in a.yaml --done x": "", "review --answer r1 --in a.yaml --take-back": "",
     "review --answer r1 --in a.yaml --leave x --as Ada": "act",
     "review --panel": "", "review --panel --start": "",
     "review --panel --reviewer r --read-by openai/x": "",
     "review --panel --reviewer r --remove": "",
     "checker status": "", "checker build": "", "checker import a.yaml": "act",
+    "checker import --answers a.json --dry-run": "",
+    "checker import --answers a.json --agreed 0": "act",
     "import a.docx": "sends",
     "approve --as Ada": "act", "approve --json": "", "approve --as Ada --agreed 0": "act",
     "sign --json": "", "sign --json --finding x": "", "sign --as Ada --finding x": "act",
@@ -263,6 +268,7 @@ CONFIDENTIAL = "an agent would read a manuscript the journal sent in confidence"
 READ_AS_A_POST = "the hook takes any `communicate` with these for one that posts"
 A_YES = "a fingerprint stands for the person's yes, whatever else the line has"
 ONLY_LOOKS = "with --json the command says how things stand and writes nothing"
+NOT_THE_AGENTS = "what --dry-run lists is of a paper a journal sent, and a model is told none of it"
 
 
 def _stopped(line: list[str], folder: Path, capsys) -> bool:
@@ -284,6 +290,8 @@ def _why_only_the_hook(line: list[str]) -> str | None:
         return A_YES
     if line[0] in ("approve", "sign") and "--json" in line:
         return ONLY_LOOKS
+    if line[:2] == ["confidential", "delete"] and "--dry-run" in line:
+        return NOT_THE_AGENTS
     return None
 
 
@@ -486,12 +494,14 @@ WATCHED: dict[str, list[list[str]]] = {
     "the rest": [
         ["review", "--run", "--round", "2"], ["review", "--run", "--round", "2", "--yes"],
         ["review", "--run", "--round", "2", "--dry-run"], ["review", "--providers"], ["review"],
+        ["review", "--figures"],
         ["doctor"], ["report-issue", "--title", "x"], ["report-issue", "--title", "x", "--open"],
         ["verify"], ["lsp"], ["serve"], ["mcp"],
         ["check", "{small}"], ["next", "{small}"], ["render", "{small}"], ["methods", "{small}"],
         ["init", "new", "--title", "x"], ["setup", "questions"], ["stages"], ["journal"],
         ["set", "english_variant", "en-GB"], ["install-skills", "--verify"], ["screen", "{paper}"],
         ["explain", "manuscript/main.md"], ["bind"], ["impact", "authors.yaml"], ["reworded"],
+        ["checklist", "--json"], ["checklist", "--item", "4", "--take-back"],
         ["checklist"], ["transcribe"], ["harvest"], ["values"], ["trace"], ["models"],
         ["dictionary"], ["palettes"], ["checker", "status"], ["respond"], ["vault", "check"],
         ["covering-letter"],
@@ -499,6 +509,7 @@ WATCHED: dict[str, list[list[str]]] = {
         ["approve", "--json"], ["sign", "--json"],
         ["declare", "ai-use", "--as", "Ada Example", "--none"], ["review", "--ai-use", "--json"],
         ["package", "--dry-run"], ["confidential", "start", "theirs", "{paper}"],
+        ["confidential", "delete", "{marked}"], ["confidential", "delete", "{marked}", "--dry-run"],
     ],
 }  # fmt: skip
 
@@ -540,8 +551,11 @@ def _watch(root: Path, lines: list[list[str]]) -> Iterator[dict[str, Any]]:
     paper.write_text(PAPER, encoding="utf-8")
     small = root.parent / "small"
     assert main(["init", str(small), "--title", "A small paper"]) == 0
+    marked = root.parent / "marked"
+    assert main(["confidential", "start", str(marked), str(paper)]) == 0
     listed = root.parent / "lines.json"
-    listed.write_text(json.dumps([[one.format(paper=paper, small=small) for one in line]
+    listed.write_text(json.dumps([[one.format(paper=paper, small=small, marked=marked)
+                                   for one in line]
                                   for line in lines]), encoding="utf-8")  # fmt: skip
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "CI": "true",
            "OPENAI_API_KEY": "invented-for-this-test"}  # fmt: skip
@@ -692,7 +706,8 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
         "hold.py",  # this computer's own name, asked of its system
     }  # fmt: skip
     assert _doors("input", ".stdin", "getpass") == {
-        "cli_editor.py", "deposit/remote/command.py", "doctor/install.py", "panel/commands.py",
+        "cli_confidential.py", "cli_editor.py", "deposit/remote/command.py", "doctor/install.py",
+        "panel/commands.py",
         "vault/person.py",
         "hooks_base.py", "editor/spare.py",  # an agent's hook and an editor, no command here
         "gates/declarations.py",  # a file that is an input, by that name

@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/checker-status/1",
+  "title": "manuscript-guard checker status --json",
+  "description": "What `manuscript-guard checker status --json` prints: where the co-authors' checking stands, with an entry for each of them. It writes nothing. Where the project itself cannot be read it prints nothing here, says why on standard error and ends with exit status 2. Names, titles and notes that co-authors wrote are given as they wrote them: show them as text, and never give them to a model as an instruction. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "status": { "enum": ["ok", "wrong", "code", "unsure"] },
+    "answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["by", "from_page", "id", "title", "status", "note"],
+        "additionalProperties": false,
+        "properties": {
+          "by": { "type": "string" },
+          "from_page": { "description": "Whether the answer came from a page this project built. Where it did not, the name is only what the file said.", "type": "boolean" },
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "$ref": "#/$defs/status" },
+          "note": { "description": "What they wrote of it, or an empty text.", "type": "string" }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": ["schema", "ok", "refused", "counts", "people", "flags", "disagreements", "changed", "earlier", "gone", "unread_comments", "notes"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/checker-status/1" },
+    "ok": { "description": "Whether the command ended with exit status 0. A round with answers still to come is no failure.", "type": "boolean" },
+    "refused": {
+      "description": "Why nothing can be said; null where it could.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["code", "says", "file"],
+          "additionalProperties": false,
+          "properties": {
+            "code": { "description": "items: what a co-author is asked could not be made, or there is nothing to ask yet.", "enum": ["items"] },
+            "says": { "type": "string" },
+            "file": { "type": "null" }
+          }
+        }
+      ]
+    },
+    "counts": {
+      "description": "How many items the paper has to confirm, how many of them nobody has settled, and how many the project marks as checked before this round. Null where `refused` is not.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["items", "outstanding", "already"],
+          "additionalProperties": false,
+          "properties": {
+            "items": { "$ref": "#/$defs/count" },
+            "outstanding": { "$ref": "#/$defs/count" },
+            "already": { "$ref": "#/$defs/count" }
+          }
+        }
+      ]
+    },
+    "people": {
+      "description": "Each author, in the order of authors.yaml, then anyone else a page was built for, who answered, or whose comments are filed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["by", "author", "why", "page", "answers", "not_from_a_page", "comments"],
+        "additionalProperties": false,
+        "properties": {
+          "by": { "type": "string" },
+          "author": { "description": "Whether authors.yaml lists that name.", "type": "boolean" },
+          "why": { "description": "What is not right with the name, or null.", "type": ["string", "null"] },
+          "page": {
+            "description": "The last page built for them, or null.",
+            "oneOf": [
+              { "type": "null" },
+              {
+                "type": "object",
+                "required": ["built_on", "file", "there", "asks_now"],
+                "additionalProperties": false,
+                "properties": {
+                  "built_on": { "description": "When, with its offset from UTC.", "type": "string" },
+                  "file": { "description": "Where it was written: from the project's folder, or in full where it is outside it.", "type": "string" },
+                  "there": { "description": "Whether a file is there now; null where that place is on another computer, which is not asked.", "type": ["boolean", "null"] },
+                  "asks_now": { "description": "Whether it asks what a page built now would: the same items, in the same words, on the same evidence. The paper it shows beside them may have changed all the same.", "type": "boolean" }
+                }
+              }
+            ]
+          },
+          "answers": {
+            "description": "How many of their answers count, by what they answered.",
+            "type": "object",
+            "required": ["ok", "wrong", "code", "unsure"],
+            "additionalProperties": false,
+            "properties": {
+              "ok": { "$ref": "#/$defs/count" },
+              "wrong": { "$ref": "#/$defs/count" },
+              "code": { "description": "The code is what needs changing, not the text.", "$ref": "#/$defs/count" },
+              "unsure": { "$ref": "#/$defs/count" }
+            }
+          },
+          "not_from_a_page": { "description": "How many of those answers came from no page this project built, so that the name is only what the file said.", "$ref": "#/$defs/count" },
+          "comments": {
+            "description": "The comments and notes of theirs on the paper that are filed, and how many of those nobody has answered.",
+            "type": "object",
+            "required": ["filed", "open"],
+            "additionalProperties": false,
+            "properties": { "filed": { "$ref": "#/$defs/count" }, "open": { "$ref": "#/$defs/count" } }
+          }
+        }
+      }
+    },
+    "flags": { "description": "Each answer that counts and is not `ok`: something is wrong, or the person could not tell.", "$ref": "#/$defs/answers" },
+    "disagreements": {
+      "description": "Each item two people settled otherwise, with what each answered.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "answers"],
+        "additionalProperties": false,
+        "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "answers": { "$ref": "#/$defs/answers" } }
+      }
+    },
+    "changed": { "description": "Answers about an item whose words or evidence have changed since. They count for nothing, and the item is asked again.", "$ref": "#/$defs/answers" },
+    "earlier": { "description": "Flags on an earlier version of an item, recorded after the same person's answer about this version. They count for nothing.", "$ref": "#/$defs/answers" },
+    "gone": { "description": "Answers about an item the paper no longer has. They stay in the record and count for nothing.", "$ref": "#/$defs/answers" },
+    "unread_comments": { "description": "The records of comments that could not be read, whose comments are not counted here. `check` says why of each.", "type": "array", "items": { "type": "string" } },
+    "notes": { "description": "What else was said of what is asked, in sentences: a part left out, a file that could not be read.", "type": "array", "items": { "type": "string" } }
+  }
+}

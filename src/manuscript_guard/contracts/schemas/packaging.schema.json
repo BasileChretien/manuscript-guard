@@ -82,8 +82,8 @@
       "additionalProperties": false,
       "properties": {
         "code": {
-          "description": "project: a file of the project cannot be read, which `says` names: its settings, a results file, or what it keeps of the literature. checks-failing: the results may not be what the analysis writes. refused: a finding of the package's own stops it. no-results: no analysis has written results. pandoc-missing: the companion page needs pandoc, which is not installed. not-written: a file could not be read or written. package: any other reason. unexpected: an error in the engine itself.",
-          "enum": ["project", "checks-failing", "refused", "no-results", "pandoc-missing", "not-written", "package", "unexpected"]
+          "description": "project: a file of the project cannot be read, which `says` names: its settings, a results file, or what it keeps of the literature. in-confidence: the folder it works in, or a path it was given or came to, is in a folder marked as somebody else's paper. checks-failing: the results may not be what the analysis writes. refused: a finding of the package's own stops it. no-results: no analysis has written results. pandoc-missing: the companion page needs pandoc, which is not installed. not-written: a file could not be read or written. package: any other reason. unexpected: an error in the engine itself.",
+          "enum": ["project", "in-confidence", "checks-failing", "refused", "no-results", "pandoc-missing", "not-written", "package", "unexpected"]
         },
         "says": { "$ref": "#/$defs/text" },
         "instead": { "type": "array", "items": { "$ref": "#/$defs/instead" } }

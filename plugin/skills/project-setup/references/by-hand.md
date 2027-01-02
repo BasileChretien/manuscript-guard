@@ -51,32 +51,13 @@ empties the whole directory in its scratch copy. If the analysis already keeps i
 output there, either move that output, or set `paths: {results: <dir>}` in `paper.yaml`
 and give each emitter's `write()` its own `.json` file in that directory
 (`em.write("<dir>/01_model.json")`, `em$write("<dir>/01_model.json")`). Without an argument
-the emitters write `results/<script>.json` and never look at `paths.results`. It creates:
+the emitters write `results/<script>.json` and never look at `paths.results`.
 
-```
-paper.yaml             stage, English variant, target journal, reporting guideline
-authors.yaml           authors, affiliations, CRediT roles, funding, competing interests
-design/plan.md         the analysis plan
-analysis/              scripts that publish results through the emitter
-results/               machine-written; never edited by hand
-literature/            ledger.yaml, attested.yaml, references.bib, sources.yaml, sources/
-manuscript/main.md     prose with {{results.x}}, {{lit.y}}, [@citekey]
-                       (main.tex and mgvalues.sty under --latex, with \mg{results.x})
-figures/  review/  build/
-.gitattributes         * text=auto eol=lf, and *.svg binary among the files kept as bytes
-AGENTS.md              the rules of the project, for any agent working in it
-```
-
-**Keep the `.gitattributes`.** Every digest is byte-exact, and a checkout that turns line
-endings into CRLF makes clean results look hand-edited. An SVG figure is kept as bytes: svglite
-on Windows writes CRLF, and normalised to LF the figure is no longer the one its render record
-and its review hold.
-
-**`literature/sources/` stays out of git.** The `.gitignore` leaves out the copies of the
-cited works, paywalled papers among them, which a public repository would publish;
-`literature/sources.yaml`, which `sync-sources` writes, records them and is committed. CI
-then notes each quote it could not hold to its copy. Whether a private repository commits
-them (`literature: {sources_in_git: true}` in `paper.yaml`) is the user's choice.
+Section 2 of SKILL.md lists what it creates, and why the `.gitattributes` is kept and
+`literature/sources/` stays out of git. `literature/sources.yaml`, which `sync-sources` writes,
+records the copies and is committed; CI then notes each quote it could not hold to its copy.
+Whether a private repository commits the copies (`literature: {sources_in_git: true}` in
+`paper.yaml`) is the user's choice.
 
 Then fill in, in this order:
 

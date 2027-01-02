@@ -102,17 +102,22 @@ def retrieval_advice(project: Project, name: str) -> str:
     )
 
 
-def superseded_by(project: Project, name: str) -> str | None:
-    """The guideline that replaced this one, as its recipe records from its authors' word."""
+def recipe_says(project: Project, name: str) -> dict:
+    """What the guideline's recipe says of its document (`meta`). Nothing where there is none."""
     path = recipes(project.root).get(name)
     if path is None:
-        return None
+        return {}
     try:
         document = read_structured(path)
     except ContractError:  # an unreadable recipe is `transcribe`'s to report
-        return None
+        return {}
     meta = document.get("meta") if isinstance(document, dict) else None
-    replaced = meta.get("superseded_by") if isinstance(meta, dict) else None
+    return meta if isinstance(meta, dict) else {}
+
+
+def superseded_by(project: Project, name: str) -> str | None:
+    """The guideline that replaced this one, as its recipe records from its authors' word."""
+    replaced = recipe_says(project, name).get("superseded_by")
     return str(replaced) if replaced else None
 
 

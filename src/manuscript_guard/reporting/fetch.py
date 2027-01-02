@@ -76,7 +76,7 @@ def fetch_document(
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise FetchError(
             f"could not download {url}: {exc}. Checklist download links move often — open "
-            f"the guideline's page and save the file into {destination.parent} yourself."
+            f"the guideline's page and save the file yourself."
         ) from exc
 
     if len(data) > MAX_BYTES:

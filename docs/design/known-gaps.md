@@ -3583,6 +3583,19 @@ Open, recorded as each change landed:
   `tests/test_journal_propose.py::test_a_statement_in_another_language_is_not_proposed`,
   `tests/test_journal_propose.py::test_a_value_said_in_other_words_is_not_proposed` and
   `tests/test_journal_propose.py::test_a_value_ruled_out_in_other_words_is_proposed`.
+- **What a model proposes of a box, the graphical abstract or the figures' files is read in English,
+  sentence by sentence.** A number is that of a rule where the words give its unit, its side and its
+  axis (`text/measures`), and the block is the one they name, or the last one named before them on the
+  page. Right sentences are refused where they say it in another way: "Give alternative text for each
+  figure" requires it in no word of the list, "keep it under 150 characters" does not say what of, a
+  size given as "minimum width 1,200 pixels, height 600 pixels" gives the least width alone, and a
+  column's width is in a table's cells. The rule is open then, and the person gives it from the page.
+  A wrong one can pass where a page names a block only to point at it, as "see the graphical abstract"
+  does before a sentence on the figures that names none. "Highlights have up to 400 characters" is
+  taken as the limit of each, which a page also writes for all of them. Pinned by
+  `tests/test_journal_block_words.py::test_a_block_s_value_said_in_other_words_is_not_proposed`,
+  `tests/test_journal_block_words.py::test_characters_with_no_each_are_an_items` and
+  `tests/test_journal_block_words.py::test_words_after_another_block_is_pointed_at_are_taken_as_its`.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a
   different answer, and deliberately: an annotated template

@@ -277,8 +277,13 @@ def pages_digest(pages: Iterable[tuple[Page, str | None]], key: str | None = Non
     rule looked in (`looked_in`): the page's own where there is one. A page that is not stored here,
     as in a copy of the project that leaves the journal's text out, is taken as the profile records
     it; None where it records none, since nobody can say then that the pages are the same."""
+    return digest_of_those(looked_in(pages, key))
+
+
+def digest_of_those(pages: Iterable[tuple[Page, str | None]]) -> str | None:
+    """The same of these pages, whichever they are."""
     digests = [page_digest(text) if text is not None else page.recorded[0][1]
-               for page, text in looked_in(pages, key)]  # fmt: skip
+               for page, text in pages]  # fmt: skip
     if None in digests:
         return None
     return digests[0] if len(digests) == 1 else digest_of(*sorted(digests))

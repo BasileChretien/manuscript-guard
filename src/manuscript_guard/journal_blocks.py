@@ -70,6 +70,11 @@ def block_of(key: str) -> str | None:
     return block if block in KEYS and key != block else None
 
 
+def by_fields(key: str) -> bool:
+    """Whether the rule's value is typed a field at a time, `items_max=5`."""
+    return block_of(key) == BOXES or key == f"{ARTWORK}.min_dpi"
+
+
 def of_the_page(key: str, value: object) -> object:
     """What the page says of the rule: of a box, all but where it was read and how it is built."""
     if block_of(key) != BOXES or not isinstance(value, Mapping):
@@ -220,4 +225,4 @@ def said(value: Mapping[str, Any]) -> str | None:
 
 
 __all__ = ["ARTWORK", "BOXES", "BOX_HEADINGS", "GRAPHICAL", "KEYS", "NAMED", "Wrong", "block_of",
-           "of_the_page", "said", "value_of"]  # fmt: skip
+           "by_fields", "of_the_page", "said", "value_of"]  # fmt: skip

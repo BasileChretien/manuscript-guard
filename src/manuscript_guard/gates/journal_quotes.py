@@ -53,7 +53,6 @@ import hashlib
 import os
 import re
 import stat
-import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from html.parser import HTMLParser
@@ -67,6 +66,7 @@ from manuscript_guard.literature.sources import normalise
 from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import in_turn, say
 from manuscript_guard.sign_offs import CORRESPONDING, Signable, digest_of, settle
+from manuscript_guard.text.measures import with_parts
 
 GATE = "G4"
 #: Where the page is stored where the profile does not say: beside the project's profiles.
@@ -1258,10 +1258,6 @@ _PLAIN_NUMBER = (rf"(?<![0-9.,])(?:{_SET_OFF.pattern}(?![0-9])"
 #: Several numbers before one unit: "8.3 or 17.6 cm", "3.5-7 inches", "18 \u00d7 23 cm".
 _BETWEEN = r" ?(?:, (?:and|or)|,|and|or|to|-|x|\u00d7|by) ?"
 _NUMBERS = rf"(?P<numbers>(?:{_PLAIN_NUMBER}{_BETWEEN}){{0,4}}{_PLAIN_NUMBER})"
-#: A part of an inch as a page writes one: "3 1/2", "3\u00bd", "3-1/2".
-_PART = re.compile(r"(?<![0-9/.,])(?:([0-9]{1,3})[ \u00a0\u2009\u202f-]?)?"
-                   r"(?:([\u00bc-\u00be\u2153-\u215e])"
-                   r"|(?<![0-9])([1-9][0-9]?)/(2|3|4|8|16))(?![0-9/])")  # fmt: skip
 
 
 def says_number(key: str, quote: str, value: int | float | str) -> bool:
@@ -1274,19 +1270,13 @@ def says_number(key: str, quote: str, value: int | float | str) -> bool:
     if unit is None:
         return _states(quote, value)
     own, found = unit[1], False
-    rest = _PART.sub(_with_its_part, quote)
+    rest = with_parts(quote)
     for name, written in _WRITTEN.items():
         if name != own:
             rest, here = _without(written, _IN.get(own, {}).get(name, ((), 0)), rest, value)
             found = found or here
     maybe = own == "mm" and _without(_MAYBE_INCHES, _IN["mm"]["inch"], rest, value)[1]
     return found or maybe or _states(rest, value)
-
-
-def _with_its_part(found: re.Match[str]) -> str:
-    """A number with a part of one, as a decimal: "3 1/2" is "3.5"."""
-    part = unicodedata.numeric(found[2]) if found[2] else int(found[3]) / int(found[4])
-    return f"{int(found[1] or 0) + part:.3f}".rstrip("0").rstrip(".")
 
 
 def _without(written: str, each: tuple[tuple[float, ...], float], text: str,

@@ -1772,7 +1772,9 @@ error alone. Its schema is
   `value`, the `quote` and where it stands, and the `readings` that say it. It can stand beside a rule
   the profile states otherwise: show both, since a yes puts one in the place of the other. What the
   profile has of the same style or statement and the model did not say, such as whether the style
-  numbers, is in `value` with the rest, and the `sha256` is that of the two. `proposed_manual` is the same for the rules no check reads. Nothing
+  numbers, is in `value` with the rest, and the `sha256` is that of the two. `left_out` has the numbers
+  of the profile's box that the proposed words do not say, each as `items_max=5`: a yes takes them
+  out, so show them before it is given. `proposed_manual` is the same for the rules no check reads. Nothing
   is checked against them: show them as a model's words, each with the `article_type` of its reading,
   since a limit asked for another type of article is the mistake a person is there to see.
 - `readings` has each answer of a model that is kept, the newest first, with its `model`, its day, the

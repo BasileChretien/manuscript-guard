@@ -25310,6 +25310,7 @@ from generated import (  # noqa: E402
 )
 
 from manuscript_guard import (  # noqa: E402
+    journal_block_words,
     journal_confirm,
     journal_pages,
     journal_proposals,
@@ -25403,6 +25404,28 @@ _PROPOSALS_BROKEN = {
         journal_words, "_TURNED_DOWN", re.compile(r"(?!)")),
     "a model's numbers of the references are those of anything": _proposals_with(
         journal_words, "_OTHERS", re.compile(r"(?!)")),
+    "a model's box is that of any words": _proposals_with(
+        journal_block_words, "_about", lambda own, text, before: True),
+    "a model's number of a box is in any unit": _proposals_with(
+        journal_block_words, "_measured",
+        lambda own, name, value, text: any(
+            one.is_(value) for one in journal_block_words.measures(text))),
+    "a model's number of a box is of whatever its sentence names": _proposals_with(
+        journal_block_words, "_of_the_block", lambda own, name, one: True),
+    "a model's number of a box is on either side": _proposals_with(
+        journal_block_words, "_on_its_side", lambda name, one, side: True),
+    "a model's width is a height": _proposals_with(
+        journal_block_words, "_along", lambda name, one, axis: True),
+    "a model's resolution is of any kind of figure": _proposals_with(
+        journal_block_words, "_resolution", lambda kind, value, text: True),
+    "a model's line is a letter": _proposals_with(
+        journal_block_words, "_nearest", lambda one, own, other: True),
+    "a box goes on under the next heading": _proposals_with(
+        journal_block_words, "_under_another_heading", lambda own, before, at: False),
+    "a model's resolution is any that is told of": _proposals_with(
+        journal_block_words, "_asked_for", lambda one: True),
+    "a model's number of an item is the box's": _proposals_with(
+        journal_block_words, "_of_the_rule", lambda name, one, text: True),
 }  # fmt: skip
 
 
@@ -25622,7 +25645,7 @@ def _a_number_is_the_rule_s_whatever_its_unit(patch: pytest.MonkeyPatch) -> None
 
 
 def _a_part_of_an_inch_is_a_number_of_its_own(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(journal_quotes_gate, "_PART", re.compile(r"(?!)"))
+    patch.setattr(journal_quotes_gate, "with_parts", lambda text: text)
 
 
 def _thousands_set_off_are_a_part_of_one(patch: pytest.MonkeyPatch) -> None:

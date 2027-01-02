@@ -34994,6 +34994,18 @@ PAGE_SAYS = {
     "never": "Do not cite in footnotes, endnotes or the {m} style",
     "offered": "A {d}-blind review is not offered here",
     "tables": "Tables are numbered in the order in which they are cited",
+    "box": "Highlights are {least} to {over} bullet points, each of at most {chars} characters",
+    "picture": "The graphical abstract is at least {wide} x {high} pixels (width x height)",
+    "artwork": "Figures need {photo} dpi for photographs and {art} dpi for line art",
+    "letters": "In a figure letters are of {size} points or more, and lines of {line} points or "
+    "more",
+    "beside": "Key points stand after an abstract of no more than {chars} words",
+    "section": "Highlights go in a file of their own.\nA running title\nNo more than {chars} words "
+    "in it",
+    "screen": "Pictures are shown at {chars} dpi on a screen",
+    "sentences": "Each highlight has at most {least} sentences",
+    "waived": "Highlights are not required for a comment",
+    "described": "Authors must provide alt text for the graphical abstract",
 }
 PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
     "this type's limit": (("limits.abstract_words", ["{a}"], "abstract"), None),
@@ -35037,6 +35049,38 @@ PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
     "a style that is ruled out before it": (("references", ["{m}"], "never"), "not-said"),
     "a blinding that is turned down after it": (("blinding", ["{d}"], "offered"), "not-said"),
     "the numbers of the tables": (("references", ["numbered"], "tables"), "not-said"),
+    "a box": (("boxes.highlights", ["items_min={least}", "items_max={over}",
+                                    "item_max_chars={chars}"], "box"), None),
+    "the least of a box for its most": (("boxes.highlights", ["items_max={least}"], "box"),
+                                        "not-said"),
+    "the characters of a box for its words": (("boxes.highlights", ["item_max_words={chars}"],
+                                               "box"), "not-said"),
+    "another box": (("boxes.key-points", ["items_max={over}"], "box"), "not-said"),
+    "the least width": (("graphical_abstract.min_width_px", ["{wide}"], "picture"), None),
+    "the least height": (("graphical_abstract.min_height_px", ["{high}"], "picture"), None),
+    "a width for a height": (("graphical_abstract.min_height_px", ["{wide}"], "picture"),
+                             "not-said"),
+    "the least width for the width": (("graphical_abstract.width_px", ["{wide}"], "picture"),
+                                      "not-said"),
+    "each kind's resolution": (("figures.min_dpi", ["halftone={photo}", "line_art={art}"],
+                                "artwork"), None),
+    "another kind's resolution": (("figures.min_dpi", ["line_art={photo}"], "artwork"),
+                                  "not-said"),
+    "the figures' resolution for the graphical abstract": (
+        ("graphical_abstract.min_dpi", ["{photo}"], "artwork"), "not-said"),
+    "the letters": (("figures.min_text_pt", ["{size}"], "letters"), None),
+    "the lines": (("figures.min_line_pt", ["{line}"], "letters"), None),
+    "the lines for the letters": (("figures.min_text_pt", ["{line}"], "letters"), "not-said"),
+    "the abstract's words for a box": (("boxes.key-points", ["max_words={chars}"], "beside"),
+                                       "not-said"),
+    "the words of the next section": (("boxes.highlights", ["max_words={chars}"],
+                                       "No more than {chars} words in it"), "not-said"),
+    "a screen's resolution": (("figures.min_dpi", ["halftone={chars}"], "screen"), "not-said"),
+    "the sentences of an item": (("boxes.highlights", ["items_max={least}"], "sentences"),
+                                 "not-said"),
+    "what is not required": (("boxes.highlights", ["required=yes"], "waived"), "not-said"),
+    "what another thing is required for": (("graphical_abstract.required", ["yes"], "described"),
+                                           "not-said"),
 }  # fmt: skip
 _HEADINGS = ("Purpose", "Findings", "Outcome", "Setting", "Meaning", "Evidence")
 _STYLES = ("Vancouver", "Harvard", "Chicago", "a house")
@@ -35060,6 +35104,13 @@ def page_answers(draw: st.DrawFn) -> tuple[str, list[tuple[str, Any, str | None]
     put |= dict(zip("lvw", draw(st.sampled_from(_SPELT)), strict=True))
     put |= dict(zip("tyz", draw(st.sampled_from(_SHAPES)), strict=True))
     put["k"] = draw(st.sampled_from(("two", "three", "4", "12")))
+    put |= {"least": str(draw(st.integers(2, 4))), "over": str(draw(st.integers(5, 9))),
+            "chars": str(draw(st.integers(60, 150))), "size": str(draw(st.integers(5, 9))),
+            "line": draw(st.sampled_from(("0.25", "0.5", "0.75")))}  # fmt: skip
+    put |= dict(zip(("wide", "high"), map(written.format, draw(
+        st.lists(st.integers(300, 3000), min_size=2, max_size=2, unique=True))), strict=True))
+    put |= dict(zip(("photo", "art"), map(written.format, draw(
+        st.permutations((300, 350, 600, 1000, 1200)))), strict=False))  # fmt: skip
     says = {name: words.format(**put) for name, words in PAGE_SAYS.items()}
     text = "Instructions\n"
     for words in draw(st.permutations(sorted(says.values()))):

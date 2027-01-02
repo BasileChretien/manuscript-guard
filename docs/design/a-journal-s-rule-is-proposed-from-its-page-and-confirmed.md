@@ -190,6 +190,7 @@ proposals down.
   ways to say it, in English, and a value with a "not" or its like before it in its sentence, or one
   after it that turns it down, is not said by them;
 - each heading of a list is in the words, and "Abstract" is no heading of an abstract;
+- of a box, the graphical abstract and the figures' files, what is said below;
 - a statement's words name it: a sentence that asks for a funding statement says something of
   funding, a grant or support. The words looked for are English ones (Known gaps);
 - a kind of file is named in the words;
@@ -208,6 +209,51 @@ real words of the page looks borne out by them.
 What the profile has already is laid beside a proposal only where it is of the same style, and where
 the words do not say the other thing. Where it is not, the question shows it as what a yes takes the
 place of.
+
+**Of a box, the graphical abstract and the figures' files**, a page gives many numbers close together,
+and a model takes one for another. So more is asked of the words:
+
+- they are about that block. They name it, or they name no other and it is what the page named last
+  before them. "Three to five bullet points" alone may be of the highlights or of the key points. The
+  page's next heading ends a box, whatever it names: "no more than 50 words" under "Running title" is
+  no limit of the highlights above it. The figures have headings of their own, so there only the
+  heading of another part does;
+- a number is theirs in the rule's unit, on its side and along its axis (`text/measures.py`). "3 to 5
+  highlights of at most 85 characters" gives 3 as the least, 5 as the most, and 85 to the characters
+  of one. "At least 1,200 x 600 pixels" gives a least width and a least height, and no width;
+- it is of the block. In "the highlights stand after an abstract of no more than 250 words", what
+  is named last before the number is the abstract, so the highlights get no limit from it. Nor do
+  they from "papers have up to 5,000 words", which names no block and stands below them on the page;
+- of numbers that are each for a kind of figure, or for letters and for lines, each goes with its own;
+- what an item has is not what the box has: "bullet points of no more than 20 words" gives the words
+  of one, and "each highlight has at most two sentences" no number of items;
+- and a resolution is one the page asks for, by a verb ("supply", "must", "are required") or as a line
+  of a list ("Photographs: 300 dpi"). A screen's, a program's own and one that is too low stand in the
+  same words, so what does not ask is not taken.
+
+Whether a box is required is read the same way round. The words have to require the box itself, and
+not its title, its caption or a permission for it, and no "not", "nobody" or "without" may be left in
+them once "encouraged but not required" is taken out.
+
+A length is read here as it is in a person's quote, by the same lines: "3 1/2 inches" is 89 mm, "39
+picas" are 165, and "10 000 KB" is 10 MB. Two cells of a table with a space between them read as one
+number then, which fits no rule, and the rule stays open.
+
+What is no number is looked for in closed lists, as above. Where the words say both of two, they say
+neither. Of kinds of file, the value has every one that the words take, since a list that leaves one
+out forbids it.
+
+Three choices of mine, each easy to turn round:
+
+- **A box is held a value at a time.** A model that reads the sentence right may add a value that it
+  does not give. The others are proposed together and that one is counted. The other way is to refuse
+  the whole box, and the person then types five values for one that was wrong.
+- **A number of the profile's own box that the new words do not say is left out, and named.** A box has
+  one sentence, and `check` holds each of its numbers to it, so the number cannot stay. The question
+  names it before the yes. It happens only to a box that nobody confirmed, since a confirmed rule is
+  not proposed again.
+- **A page that a box or the graphical abstract has of its own is sent too**, as the journal's others
+  are. The page of the sharing policy is not, since no rule of the list is on it.
 
 **The reading is kept**, in `profiles/journals/readings/`: the model, the day, the digests of the
 pages and of the request, the tokens, each proposal, and each one refused with its reason. So nobody
@@ -241,9 +287,9 @@ are now, since that they were read right and that the paper follows them are two
 - It finds no rule that both the model and the person missed. `open` says which were not looked at.
 - It cannot tell that a page is the journal's, or today's. The address and the day are the person's.
 - It does not fetch a page. Several publishers stop a script, and nobody should get past that.
-- No model proposes the boxes, the graphical abstract or the rules of the figures' files yet. They
-  have many values each, and come next. The sharing policy is read from the profile, and neither
-  proposed nor confirmed.
+- The sharing policy is read from the profile, and neither proposed nor confirmed.
+- A box of another name than the four, and the rules of a guide for the supplement's figures alone,
+  are not proposed.
 - It does not choose the citation style's file. A page gives a style's name in its own words, and
   `style` needs the repository's.
 
@@ -267,7 +313,7 @@ are now, since that they were read right and that the paper follows them are two
 2. `--confirm`, `--no-rule`, `--take-out`, the finding, the hook and the skill: built.
 3. `--propose`, the readings, and the exception in the statement on the use of AI: built.
 4. A person's word on the boxes, the graphical abstract and the figures' files: built.
-5. What a model may propose of these three.
+5. What a model may propose of these three: built.
 
 The fourth was one with the fifth, and is apart since it is of use without a model. The app's page can
 be built on the first two, for a person who has no model. The third adds the proposals to it. A run keeps to one request: a page longer than the model's window is the provider's

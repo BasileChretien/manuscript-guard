@@ -29,8 +29,8 @@ from manuscript_guard.findings import cut
 from manuscript_guard.gates.journal_quotes import page_digest
 from manuscript_guard.gates.review import reading_slug
 from manuscript_guard.journal_confirm import NotSaid
-from manuscript_guard.journal_proposals import SCHEMA, Held, folder, sorted_out, typed
-from manuscript_guard.journal_rules import pages_digest
+from manuscript_guard.journal_proposals import SCHEMA, Held, folder, sorted_out
+from manuscript_guard.journal_rules import digest_of_those
 from manuscript_guard.journal_told import NO_ANSWER, NOT_SENT, _where
 from manuscript_guard.panel import client, run
 from manuscript_guard.panel.client import CallFailed, Reply, Transport
@@ -142,8 +142,7 @@ def _reading(one: Ask, reply: Reply, entries: Sequence[object], keys: list[str],
         refused += [{"why": why, "answered": cut(_as_said(given), KEPT)} for given, why in gone]
         for held in found:
             if _is_new(held, seen):
-                rule, values, _quote = typed(entry)
-                holds.append({"rule": rule, "values": values, "quote": held.quote})
+                holds.append({"rule": held.rule, "values": list(held.typed), "quote": held.quote})
     to = one.model.provider
     texts = [(page, text) for page, text in one.pages]
     return {
@@ -152,7 +151,7 @@ def _reading(one: Ask, reply: Reply, entries: Sequence[object], keys: list[str],
         "article_type": one.article_type,
         "reader": one.model.reader,
         "read_on": today.isoformat(),
-        "pages_sha256": str(pages_digest(texts)),
+        "pages_sha256": str(digest_of_those(texts)),
         "pages": [{"path": _where(one.project, page.path), "sha256": page_digest(text)}
                   for page, text in texts],
         "provenance": {

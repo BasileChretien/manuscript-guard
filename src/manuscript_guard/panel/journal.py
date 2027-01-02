@@ -34,8 +34,9 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.journal_quotes import Page, _on_page, page_digest
 from manuscript_guard.gates.review import reading_slug
 from manuscript_guard.journal_confirm import NotSaid, _one_line, _Profile, _profile
-from manuscript_guard.journal_proposals import OF_A_MODEL, READINGS, folder
+from manuscript_guard.journal_proposals import READINGS, folder, those_sent
 from manuscript_guard.journal_proposals import SCHEMA as READING
+from manuscript_guard.journal_rules import ASKED
 from manuscript_guard.journal_told import ARTICLE, MODEL, PAGE, REFUSED, _where
 from manuscript_guard.journal_write import MANUAL
 from manuscript_guard.panel.client import (
@@ -111,6 +112,45 @@ ASKS: dict[str, str] = {
     "blinding": "how the peer review is blinded: single, double, triple or open.",
     "reporting_guidelines": "the reporting checklists that the page requires, each by the name it "
     "writes, such as CONSORT.",
+    "boxes.highlights": "the highlights, short points printed beside the abstract. By name.",
+    "boxes.key-points": "the key points, a box beside the abstract. By name.",
+    "boxes.research-in-context": "the box named research in context. By name.",
+    "boxes.plain-language-summary": "the summary in plain language. By name.",
+    "graphical_abstract.required": "whether the journal requires a graphical abstract: yes, or no "
+    "where the page only invites one.",
+    "graphical_abstract.width_px": "its width in pixels, where the page gives one size. A whole "
+    "number.",
+    "graphical_abstract.height_px": "its height in pixels, where the page gives one size. A whole "
+    "number.",
+    "graphical_abstract.min_width_px": "its least width in pixels. A whole number.",
+    "graphical_abstract.min_height_px": "its least height in pixels. A whole number.",
+    "graphical_abstract.aspect_ratio": "its width to its height, such as 16:9.",
+    "graphical_abstract.min_dpi": "its least resolution in dots per inch. A whole number.",
+    "graphical_abstract.formats": "the kinds of file it may be sent as, each that the page names, "
+    "from: tiff, eps, pdf, png, jpeg, svg.",
+    "graphical_abstract.max_file_mb": "the most megabytes of its file. A number.",
+    "graphical_abstract.max_words": "the most words in it. A whole number.",
+    "graphical_abstract.max_labels": "the most labels in it. A whole number.",
+    "graphical_abstract.alt_text_max_chars": "the most characters of its alternative text. A whole "
+    "number.",
+    "graphical_abstract.min_text_pt": "the smallest size of its letters, in points. A number.",
+    "figures.formats": "the kinds of file a figure may be sent as, each that the page names, from: "
+    "tiff, eps, pdf, png, jpeg, svg.",
+    "figures.min_dpi": "the least resolution of each kind of figure, in dots per inch. By name.",
+    "figures.max_dpi": "the highest resolution a figure may have. A whole number.",
+    "figures.widths_mm": "the widths a figure is printed at, in millimetres, one value each.",
+    "figures.max_height_mm": "the most a figure may be high, in millimetres. A number.",
+    "figures.max_file_mb": "the most megabytes of a figure's file. A number.",
+    "figures.min_text_pt": "the smallest size of the letters in a figure, in points. A number.",
+    "figures.min_line_pt": "the thinnest line in a figure, in points. A number.",
+    "figures.legend_words": "the most words in a figure's legend. A whole number.",
+    "figures.alt_text": "the alternative text of a figure: required, or requested where the page "
+    "only asks for it.",
+    "figures.alt_text_max_chars": "the most characters of a figure's alternative text. A whole "
+    "number.",
+    "figures.print": "how figures are printed: colour or greyscale.",
+    "figures.applies_from": "when the rules on the files of figures apply: submission or "
+    "acceptance.",
     MANUAL: "anything else that the page requires of this type of article: what it asks, in a few "
     "words of your own. One entry for each.",
 }
@@ -128,7 +168,7 @@ ANSWER: dict[str, Any] = {
                 "required": ["rule", "values", "quote"],
                 "additionalProperties": False,
                 "properties": {
-                    "rule": {"type": "string", "enum": [*OF_A_MODEL, MANUAL]},
+                    "rule": {"type": "string", "enum": [*ASKED, MANUAL]},
                     "values": {"type": "array", "items": {"type": "string"}},
                     "quote": {"type": "string"},
                 },
@@ -166,6 +206,21 @@ The rules, each with what its values are
 
 For a required statement, the value is the heading the page gives it, where the page gives one. \
 Where it gives none, "values" is an empty list.
+
+"By name" means that the rule has several values, each given as name=value, in one entry with one \
+run of words: {"rule": "boxes.highlights", "values": ["required=yes", \
+"items_max=5"], "quote": "..."}. Give the names whose values those words say, and no others.
+
+- For a rule that begins with boxes.: required, yes, or no where the page only invites it; \
+items_min and items_max, the fewest and the most points or sentences in it; item_max_chars and \
+item_max_words, the most in one of them; max_words, the most in the whole of it; file, separate \
+where it is a file of its own, or manuscript; headings, once for each heading inside it.
+- For figures.min_dpi: halftone for photographs, combination for a photograph with text or lines, \
+and line_art, such as halftone=300. Where the page gives one resolution for every figure, give it \
+to all three.
+
+What a journal asks of a box, a graphical abstract or a figure is a rule also where the authors \
+may leave it out.
 
 How to answer
 
@@ -279,12 +334,11 @@ def ask(project: Project, slug: str, name: str, article_type: str) -> Ask:
 
 
 def _pages(project: Project, profile: _Profile) -> tuple[tuple[Page, str], ...]:
-    """The pages of the journal's instructions, each with its text. A page that a block of the
-    profile names for itself has no rule of the list on it."""
+    """The pages with the journal's rules, each with its text: those of the instructions, and the
+    one that a box or the graphical abstract has of its own. The page of its sharing policy has no
+    rule of the list on it."""
     home, held = project.root / "profiles" / "journals", []
-    for page, text in profile.pages:
-        if not page.general:
-            continue
+    for page, text in those_sent(profile.pages):
         where = _where(project, page.path)
         if page.away or not _inside(page.path, home):
             raise NotSaid(REFUSED, f"{where} is not in profiles/journals/, or is reached by a link "

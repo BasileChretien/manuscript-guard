@@ -207,6 +207,7 @@ def _proposed(project: Project | None, one: Proposed) -> dict[str, Any]:
         "value": held.value,
         "sha256": held.digest,
         "quote": held.quote,
+        "left_out": list(held.left_out),
         "places": [_place(project, place) for place in one.places],
         "times": one.times,
         "readings": [_where(project, reading.path) for reading in one.proposal.readings],

@@ -486,6 +486,44 @@ def test_fetch_does_not_overwrite_without_being_told(tmp_path: Path) -> None:
     assert existing.read_bytes() == b"original content"
 
 
+@pytest.mark.parametrize("answer", [OSError("no such host"), b"", b"<!doctype html><p>No", None])
+def test_a_file_saved_by_hand_under_the_name_fetch_gives_is_found(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch, answer: bytes | OSError | None
+) -> None:
+    """`fetch` named the folder and not the file, and it looks for one name alone. No site, an empty
+    answer, a page in the place of the document, and a recipe with no address."""
+    import io
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.reporting import fetch
+
+    def site(*_args: object, **_more: object) -> io.BytesIO:
+        if isinstance(answer, OSError):
+            raise answer
+        return io.BytesIO(answer or b"")
+
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", site)
+    (tmp_path / "paper.yaml").write_text("title: An invented paper\n", encoding="utf-8")
+    local = tmp_path / "profiles" / "reporting" / "recipes" / "LOCAL.recipe.yaml"
+    local.parent.mkdir(parents=True)
+    address = "" if answer is None else "  download_url: https://example.invalid/latest\n"
+    local.write_text(
+        "schema: manuscript-guard/recipe/1\nmeta:\n  name: LOCAL\n  retrieved_on: 2026-12-01\n"
+        f'  source_url: "https://example.invalid/page"\n  licence: as it says\n{address}'
+        "document: the-items.docx\ntext_column: 1\n",
+        encoding="utf-8",
+    )
+    fetched = ["fetch", "LOCAL", "--root", str(tmp_path)]
+    assert main(fetched) == 1
+    named = tmp_path / "profiles" / "reporting" / "sources" / "the-items.docx"
+    assert str(named) in capsys.readouterr().out
+    if answer is not None:
+        named.parent.mkdir()
+        named.write_bytes(b"PK as the person saved it")
+        assert main(fetched) == 0
+        assert "already present: the-items.docx" in capsys.readouterr().out
+
+
 # ------------------------------------------------ --save-url writes into the project
 
 

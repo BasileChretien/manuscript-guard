@@ -20,6 +20,7 @@ import yaml
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 from manuscript_guard.gates import check_reporting
+from manuscript_guard.paths import SHIPPED_RECIPES
 from manuscript_guard.policy import apply_stage
 
 ANSWERS = Path("reporting") / "DEMO-OBS.yaml"
@@ -243,6 +244,70 @@ def test_a_list_that_can_be_fetched_is_told_from_one_that_cannot(project: Path, 
         ("TRIPOD-development", "not-retrieved", True)]  # fmt: skip
     assert said["checklists"][3]["superseded_by"] == "TRIPOD+AI"
     assert said["checklists"][0]["superseded_by"] is None
+
+
+#: What a guideline's recipe says of where its list comes from, and under which licence.
+_FROM = ("source_url", "licence", "download_url")
+
+
+def test_a_list_that_is_not_here_says_where_fetch_would_take_it_from(
+    project: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page asks before it fetches, and says whom: for each recipe shipped, the address that
+    `fetch` does ask, with the source and the licence that `fetch` prints."""
+    from manuscript_guard.reporting import fetch
+
+    asked: list[str] = []
+
+    def none(url: str, *_args: object, **_more: object) -> None:
+        asked.append(url)
+        raise fetch.FetchError("not in a test")
+
+    monkeypatch.setattr(fetch, "fetch_document", none)
+    guidelines = sorted(path.name.split(".recipe")[0] for path in SHIPPED_RECIPES.glob("*.yaml"))
+    assert len(guidelines) > 10
+    names(project, *guidelines)
+    for one in told(capsys, project)["checklists"]:
+        assert one["state"] == "not-retrieved"
+        # It was fetched on no day yet: the recipe's day is its author's.
+        assert one["retrieved_on"] is None
+        main(["fetch", one["name"], "--root", str(project)])
+        said = capsys.readouterr().out
+        assert one["download_url"] == asked.pop()
+        assert one["source_url"] in said
+        assert one["licence"] in said
+    assert asked == []
+
+
+def own_recipe(root: Path, name: str, text: str) -> None:
+    path = root / "profiles" / "reporting" / "recipes" / f"{name}.recipe.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_what_no_recipe_says_of_a_list_is_not_said(project: Path, capsys) -> None:
+    """One with no address, one of the project's own in the place of a shipped one, one that cannot
+    be read, one that is no recipe, and none."""
+    page = "  source_url: https://example.invalid/page\n  licence: as it says\n"
+    own_recipe(project, "NO-ADDRESS", "meta:\n" + page)
+    own_recipe(project, "STROBE", f"meta:\n{page}  download_url: https://example.invalid/own\n")
+    own_recipe(project, "BROKEN", "meta: [\n")
+    own_recipe(project, "A-LIST", "- meta\n")
+    names(project, "NO-ADDRESS", "STROBE", "BROKEN", "A-LIST", "NOT-A-GUIDELINE")
+    source = ("https://example.invalid/page", "as it says")
+    nothing = (None, None, None)
+    assert [tuple(one[key] for key in _FROM) for one in told(capsys, project)["checklists"]] == [
+        (*source, None), (*source, "https://example.invalid/own"), nothing, nothing, nothing,
+    ]  # fmt: skip
+
+
+def test_a_list_that_is_here_says_its_own_source_and_no_address(project: Path, capsys) -> None:
+    """Nothing is to be fetched, and its recipe can be another by now."""
+    own_recipe(project, "DEMO-OBS", "meta:\n  licence: another\n  download_url: https://x.invalid\n")
+    published = yaml.safe_load((project / LIST).read_text(encoding="utf-8"))
+    one = only(told(capsys, project))
+    assert tuple(one[key] for key in _FROM) == (
+        published["source_url"], published["licence"], None)  # fmt: skip
 
 
 def test_one_guideline_is_asked_for_by_name(project: Path, capsys) -> None:

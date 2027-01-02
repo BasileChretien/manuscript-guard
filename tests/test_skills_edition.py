@@ -34,6 +34,17 @@ GITHUB_HOST_KEY = (
 )
 #: The title of the edition's entry in Known gaps.
 GAP = "The skills-only edition has no hooks, and is written from the newest `v` tag"
+#: The text Anthropic's directory takes in a new plugin of an organization it has not verified,
+#: 500 KiB in all but images by its refusal of 0.2.582 (read 2027-01-02), less 2 KiB since it
+#: does not say how it counts.
+MOST_TEXT = (500 - 2) * 1024
+#: A command that fetches code. The directory asks for it to be left out of a skill and given in
+#: the README (claude.com/docs/plugins/pre-submission-checklist, read 2027-01-02).
+FETCHES = re.compile(
+    r"\b(?:pip3? install|pipx (?:install|run)|uvx|uv (?:run|add|tool|pip)|npx|bunx"
+    r"|(?:npm|pnpm|yarn|bun|brew|winget|apt(?:-get)?|conda|pixi) (?:install|add|dlx|global)"
+    r"|git clone|R CMD INSTALL)\b|\binstall_(?:github|git|url)\(|\binstall\.packages\("
+)
 #: What the edition holds besides the skills.
 OWN = {
     ".claude-plugin/plugin.json",
@@ -151,6 +162,63 @@ def test_the_readme_is_one_the_directory_takes_and_says_what_is_missing(edition,
     assert install in plugin_readme
     for title in tool.SHARED:
         assert f"## {title}\n\n{tool.section(plugin_readme, title)}" in text, title
+
+
+def test_the_edition_stays_under_the_text_the_directory_takes(edition) -> None:
+    """The directory refused 0.2.582 and 0.2.583 for over 500 KiB of text, which a new plugin
+    may hold only from a Verified organization. Once it lists the plugin, this may go."""
+    size = sum(len(data) for name, data in edition.items() if not name.endswith(".png"))
+    assert size <= MOST_TEXT, (
+        f"the edition holds {size / 1024:.1f} KiB of text, over {MOST_TEXT // 1024}: cut from "
+        "plugin/skills what an agent would get right without it, such as what a command prints "
+        "itself or what another page of the same skill says"
+    )
+
+
+def test_no_skill_gives_a_command_that_fetches_code(edition) -> None:
+    """The R package's install line stood in results-binding until 2027-01-02, and fetched
+    whatever commit was newest. The README says what to install, and where the R package comes
+    from."""
+    told = [
+        f"{name}: {found.group(0)}"
+        for name, data in edition.items()
+        if name.startswith("skills/")
+        for found in FETCHES.finditer(data.decode("utf-8"))
+    ]
+    assert told == []
+    readme = edition["README.md"].decode("utf-8")
+    assert "pip install manuscript-guard" in " ".join(readme.split())
+    assert "`manuscriptguard`" in readme and "docs/install.md" in readme
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        'R, after `remotes::install_github("x/y", subdir = "r/y")`:',
+        "run `pip install manuscript-guard`",
+        "`uvx manuscript-guard check`",
+        "`pipx run manuscript-guard`",
+        "`npx -y prettier`",
+        "`brew install pandoc`",
+        "`git clone https://example.org/x`",
+        "or `R CMD INSTALL` on the same directory",
+        '`install.packages("jsonlite")`',
+    ],
+)
+def test_a_command_that_fetches_code_is_found(said: str) -> None:
+    assert FETCHES.search(said)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "run `pip show -f manuscript-guard` through `pipx runpip manuscript-guard`",
+        "ask before installing anything",
+        "Never run that command, `doctor --install` or a download yourself",
+    ],
+)
+def test_a_command_that_fetches_nothing_is_left_alone(said: str) -> None:
+    assert FETCHES.search(said) is None
 
 
 def test_the_privacy_policy_the_manifest_names_is_a_file_the_edition_writes(edition, tool) -> None:

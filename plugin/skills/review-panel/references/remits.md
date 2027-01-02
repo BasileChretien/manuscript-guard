@@ -116,10 +116,8 @@ comparison and no record holds it, so give the author the conclusion and the Res
 beyond, and let the next round read the abstract they write.
 
 Each fix this reader's findings ask for adds words to an abstract that has a limit, and G4
-counts them (`over-journal-limit`). Fit the definitions in by apposition, "the reporting odds
-ratio, the odds that a report names the event for this drug against all other drugs", rather
-than a sentence of their own, and drop a secondary result before a definition the headline
-needs. The manuscript-writing skill's references/clarity.md says more.
+counts them (`over-journal-limit`). The manuscript-writing skill's references/clarity.md says
+how to make room.
 
 ## A reader new to the paper
 

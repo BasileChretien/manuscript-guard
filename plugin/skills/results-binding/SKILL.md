@@ -39,8 +39,8 @@ em.model("adjusted", fit, name="Adjusted model")       # model.adjusted.*, table
 em.write()                                             # results/<script stem>.json + .sha256
 ```
 
-R, after `remotes::install_github("BasileChretien/manuscript-guard", subdir = "r/manuscriptguard")`
-or `R CMD INSTALL` on the same directory of a clone:
+R, with the package `manuscriptguard`, which the author installs as
+<https://github.com/BasileChretien/manuscript-guard/blob/main/docs/install.md> says:
 
 ```r
 library(manuscriptguard)

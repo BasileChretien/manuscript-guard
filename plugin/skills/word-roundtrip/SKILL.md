@@ -96,33 +96,29 @@ manuscript-guard import returned.docx
 ```
 
 It first quotes what the document hides from its reader, if anything: tell the author. Then
-it changes nothing and reports each paragraph:
+it changes nothing and reports each paragraph, with why it was left and what to do:
 
 | Reported as | Meaning |
 |---|---|
 | `would merge into manuscript/…` | reworded prose; the bindings and citations in it survive |
-| `NOT merged` | refused, with the reason under it: a number or citation changed (`'3.84' comes from results.ror.point`; a table's number printed by a ref: `'Table 2' comes from ref.table.two_by_two`), the paragraph was split or has new text beside it, its identifier came back on text that is not its own (a paste or a copy landed in front of it), a heading was joined into it, a heading or other block beside it changed in the `.md` since the build or, in a document forced in, prints otherwise now or was deleted in Word (a heading run into it could not be told from a rewording), text was typed where it renders nothing, a line directly under it looks as if it opens or closes a block (such as an unmatched `\end{table}`; a paragraph with a fence, `</div>` or a definition under it, or a comment in it that closes past it, carries no identifier, and its edit is listed instead), it holds a `<!--` that never closes, Word shows it as more than one paragraph, the edited text carries markup Word's text cannot bring back (named: a footnote, an HTML comment, a link, an equation, raw TeX…), merged it would not read as the text that came back, the text between two numbers or citations was deleted so they would touch, Word draws something in it that has no text the source can hold (named: `Wingdings character F04A`, often an AutoCorrect symbol for `:)` or `-->`, or a piece of a tall bracket; retype it as the character itself, or make the edit in the `.md`), it holds a private-use character (named: `private-use character F06D`, a symbol or icon font's own code, which the build would draw in the body font; retype the character itself), part of it is in the Symbol font because a style, the defaults or the theme sets it (read, but not taken as exact; set the font on the text itself), everything but a table, figure or misspelt placeholder was deleted so it would build with no identifier, the braces would not pair (a brace kept from the .md lost its partner, edited, moved or deleted in Word, or a brace typed in Word pairs with nothing), or its numbers, citations and markup could not be told apart from its prose, as when two tokens touch in the source; or reworded so, the next build would give it no identifier. The whole paragraph is refused, including any rewording in it |
+| `NOT merged` | refused whole, its rewording included, with the reason under it: a number or citation changed (`'3.84' comes from results.ror.point`), the paragraph was split or joined, or it holds something Word's text cannot bring back. Where the reason names a character (`Wingdings character F04A`, `private-use character F06D`), retype it as the character itself, or make the edit in the `.md` |
 | `came back joined into one` | two or more paragraphs were merged in Word. Not applied; join them in the `.md` yourself |
-| `deleted in Word, left in place here` | deleted outright or as a tracked change. Not applied; delete it in the `.md` yourself if that was intended. If it was in fact moved, move it in the `.md`: never retype Word's copy, which has numbers where the source has bindings. If its identifier came back on the figure or equation after it, import says so: that figure is still found |
-| `moved in Word, left in place here` | cut and pasted where Word recorded no move of whole paragraphs: Track Changes off, a document built before Word could record moves (import says so), or move tracking turned off in Word. Word's copy is shown under it. Not applied; move it in the `.md` and make any rewording there. Never delete it and retype Word's copy. If its identifier came back on the figure or equation after it, import says so: that figure is still found |
-| `came back in a different place` | a move within one section (between the same two headings, tables, figures, lists, quotations or other blocks without an identifier, including an HTML comment or `\newpage`, which Word does not show), made by cut and paste with Track Changes on, which Word records; `--apply` reorders from the text on disk, so bindings stay intact, and applies any rewording in the same pass |
-| `came back in a different place, not applied` | a recorded move in a section that also gained text - a paragraph split, a new one, an edited heading or caption, quoted under it - or holds a paragraph whose identifier came back on other text, so where its paragraphs now stand cannot be read with certainty. Move them in the `.md` yourself |
-| `moved where a paragraph would reach the next build without its identifier` | a move that would leave a paragraph where pandoc reads it, with what is around it, as something other than itself: a definition, a heading, part of a comment. Not applied, nor any other move in that section; each move made is named with the paragraph it would leave behind. Rewordings there still land in place, unless one would cost a paragraph its identifier there too. Make the moves in the `.md` |
-| `moved into a different section or file` | a move past a heading, table, figure, list, quotation or other block without an identifier, past an HTML comment or `\newpage`, which Word does not show, past a paragraph import holds in place (one Word shows as an empty line, one with a line such as `\end{table}` directly under it, one with a `<!--` that never closes, or one Word shows as more than one paragraph), or into another file. A held paragraph dragged past two paragraphs or more is named here itself; dragged past one, that one is named. Not applied; move it in the `.md` yourself |
-| `came back somewhere else` | a heading, table, figure, caption or equation was dragged to another place in Word. When the text without an identifier all came back, only reordered, a heading, list item or caption out of place is listed in the `different order` row instead. Not applied; move the heading, the table's or figure's placeholder, or the equation in the `.md` yourself; a caption goes with its table or figure |
+| `deleted in Word, left in place here` | deleted outright or as a tracked change. Not applied; delete it in the `.md` yourself if that was intended. If it was in fact moved, move it in the `.md`: never retype Word's copy, which has numbers where the source has bindings |
+| `moved in Word, left in place here` | cut and pasted where Word recorded no move: Track Changes off, or a document built before Word could record moves. Word's copy is shown under it. Not applied; move it in the `.md` and make any rewording there. Never delete it and retype Word's copy |
+| `came back in a different place` | a move within one section, made by cut and paste with Track Changes on, which Word records; `--apply` reorders from the text on disk, so bindings stay intact, and applies any rewording in the same pass |
+| `came back in a different place, not applied` | a recorded move in a section that also gained text, quoted under it, so where its paragraphs now stand cannot be read with certainty. Move them in the `.md` yourself |
+| `moved where a paragraph would reach the next build without its identifier` | pandoc would read a paragraph there as something other than itself. Not applied, nor any other move in that section; rewordings there still land in place. Make the moves in the `.md` |
+| `moved into a different section or file` | a move past a heading, a table or anything else without an identifier, an HTML comment and `\newpage` among them, which Word does not show. Not applied; move it in the `.md` yourself |
+| `came back somewhere else` | a heading, table, figure, caption or equation dragged to another place in Word. Not applied; move the heading, the placeholder or the equation in the `.md` yourself; a caption goes with its table or figure |
 | `could not be found in the returned one` | a table, figure or display equation was deleted, pasted twice, or changed while others were added or removed. Nothing about it is applied, and **a move past it cannot be seen**: look for one in the text diff below |
-| `paragraph(s) without an identifier … came back different` | a heading, list item, quotation, caption, new paragraph, or paragraph tied to markup in or around it (such as display maths, a comment closing past it, or a fence, `</div>` or definition directly under it) was edited (`-` the old text, `+` the new), deleted or added. Not applied; make the edit in the `.md`. A paragraph moved past one of these may not be reported as moved, so compare the documents as text (below) |
+| `paragraph(s) without an identifier … came back different` | a heading, list item, quotation, caption, new paragraph or paragraph tied to markup was edited (`-` the old text, `+` the new), deleted or added. Not applied; make the edit in the `.md`. A paragraph moved past one of these may not be reported as moved, so compare the documents as text (below) |
 | `… came back in a different order` | headings, list items or quotations came back unchanged but reordered (`~`). Not applied; reorder them in the `.md` |
-| `N of M paragraphs … carry no identifier` | headings, table cells, captions, list items, block quotes, paragraphs tied to markup in or around them (such as display maths, a comment closing past them, or a fence, `</div>` or definition directly under them), and new paragraphs. **None of these was compared**; those outside tables that changed are listed by the rows above, and an edit inside a table is not reported at all |
-| `N paragraph(s) … were not compared` | the paragraph's identifier no longer names the text it was built from: the source changed there since the build, or this version numbers or tags paragraphs differently (a list tagged by a version before 0.2.45, for one). Not applied; carry any edit in it over by hand (step 6) |
+| `N of M paragraphs … carry no identifier` | those kinds of text, and table cells. **None of these was compared**; those outside tables that changed are listed by the rows above, and an edit inside a table is not reported at all |
+| `N paragraph(s) … were not compared` | the source changed there since the build, or this version numbers or tags paragraphs differently. Not applied; carry any edit in it over by hand (step 6) |
 | `… did not come back` | such a paragraph was deleted or joined in Word; or, in a document built before 0.2.60, a paragraph that is only a value was never in it. Not applied; delete or join it in the `.md` if that was intended |
 
-Anything refused, joined, deleted, not compared, moved without a record Word kept, moved
-but not applied, or moved between sections or files, any move held back for a paragraph
-it would leave without an identifier, any heading, table,
-figure or equation that was moved or could not be found, and any paragraph without an
-identifier that came back different or in a different order, makes the command exit 1,
-with or without `--apply`; the safe changes are still applied.
+Anything reported as not applied, not merged or not found makes the command exit 1, with or
+without `--apply`; the safe changes are still applied.
 
 Under `would merge`, each change is shown in the Markdown, bindings included, with a few
 words either side: `-` what the source has there, `+` what will be written. Under `NOT
@@ -165,22 +161,14 @@ Read the whole diff. What to look for:
   between the nearest numbers or citations comes back so, apostrophes curly. The import
   lists each loss, a straight quote's too, under "written as Word's plain text". (A footnote, a comment,
   a link or an equation is refused instead, because merging would delete it.)
-- Backslashes. Every character written from Word's text that Markdown could read as markup
-  is escaped (`CYP2D6\*4`, `\@admin`, `US\$5`), and a `&lt;` of yours in it may come back as
-  `\<`. Each prints as it did. The exception is a straight quote: an escaped one of yours,
-  `\"`, comes back bare, and one the co-author typed is left bare, and pandoc curls both.
-  Put a backslash in front where the straight quote mattered. A co-author who only turned curly
-  quotes straight has changed nothing that reaches the build. A `{` typed straight before a
-  binding comes back as `&lbrace;`. Leave it: a bare `{` there joins the binding's braces,
-  and `check` reports `{{{results.x}}` as malformed. Once a `<` before a letter (`<LLOQ`,
-  `<µg`) stands earlier in the paragraph, a `>` in an edited stretch comes back as `\>`, or
-  as `&gt;` where it ends a value after an `=` (`=>`, `HR=2.1>1`). If that `<` is yours or
-  a value's rather than the co-author's, a straight quote typed just after an `=` comes
-  back as `\'` or `\"`, and prints straight; so does a curly `’` typed there to close a
-  quote of yours. Leave them: pandoc can read a bare
-  `<` and `>` with words between them as an HTML tag and drop everything from one to the
-  other, and `check` reads `ROR \> 2` as the threshold it prints. A `<` before a number or
-  a space, as in `p < 0.05`, opens nothing, and what follows it comes back as typed.
+- Backslashes and entities. Every character written from Word's text that Markdown could read
+  as markup is escaped (`CYP2D6\*4`, `\@admin`, `US\$5`, `\<`, `\>` or `&gt;`, and `&lbrace;`
+  before a binding). Each prints as it did, so leave them: a bare `{` there joins the binding's
+  braces, and pandoc can read a bare `<` and `>` with words between them as an HTML tag and drop
+  everything from one to the other. The exception is a straight quote: an escaped one of yours,
+  `\"`, comes back bare, and one the co-author typed is left bare, and pandoc curls both. Put a
+  backslash in front where the straight quote mattered. A co-author who only turned curly quotes
+  straight has changed nothing that reaches the build.
 - Invisible no-break spaces. A `\ ` or `&nbsp;` of yours in what is written from Word's
   text comes back as the character itself. It prints as it did, but a diff can show a line
   as changed where nothing visible changed. The one pandoc puts after "e.g." or "et al." is

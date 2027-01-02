@@ -15,8 +15,8 @@ A paper is read by four kinds of reader its authors seldom are:
 Each of them stops at a place the authors no longer see. A panel that checks the numbers,
 the consistency and the claims for many rounds does not find those places, because it knows
 what every word means. The rules below say what each reader needs. A few of the failures
-have a shape `check` can find, and the table at the end says which; the rest are found by
-reading, and the panel's clarity remits are how that reading is done and recorded.
+have a shape `check` can find, named below where it applies; the rest are found by reading,
+and the panel's clarity remits are how that reading is done and recorded.
 
 ## Every term defined where it is first used
 
@@ -70,8 +70,6 @@ a reader without statistical training:
 | a correction for several tests (Holm, Bonferroni) | each P value is made larger because many were tested, so that one small by chance among many does not pass |
 | adjusted for age and sex | compared as though the groups had the same mix of ages and sexes |
 | conditioning on X | comparing only units that are alike in X |
-| bootstrap, jackknife | the analysis repeated on samples drawn from the data, or with one unit left out at a time, to see how far the estimate moves |
-| precision and recall | of the units flagged, the share that were right; of the units that should have been flagged, the share that were |
 | expected by chance | what the value would be if the thing studied were assigned at random, with what else is kept as observed said |
 | sensitivity analysis | the analysis repeated under another reasonable choice, named, to show whether the result depends on it |
 
@@ -159,18 +157,7 @@ counted by G4 (`over-journal-limit`). Ways to make room:
 Then have the abstract read alone again (the review-panel skill's abstract-alone remit): a
 definition added can still leave the sentence unreadable to someone who has only it.
 
-## What `check` finds, and what it leaves to readers
-
-| Defect | Found by |
-|---|---|
-| a result the Discussion binds that the paper reports nowhere, or only in the supplement | G8, `discussion-not-reported` (warning), `discussion-in-supplement` (note) |
-| a test, correction, interval or model the Results name and the Methods never do, from a list | G9, `analysis-not-in-methods` (warning) |
-| a caption that points at "the line" or "the curve" and never says which | G3, `caption-line-unnamed` (warning) |
-| an abbreviation used before or without its definition, a display's own included | G14 |
-| a term used before it is defined, or in two senses; a group described against its definition | the newcomer and abstract-alone readers |
-| a method with no plain gloss; an unlabelled range; overlapping intervals unexplained; a label's weight unsaid | the plain-statistics reader |
-| a display that does not stand alone; a figure that draws a weaker comparison than the text headlines | the displays-alone reader, and the figure review's `caption-agrees` |
-| a headline whose size the clause order hides; "by construction" unexplained | the newcomer reader |
+## The warnings
 
 The warnings are advice: each reads a shape, and a shape can be right where it stands. Where
 it is, leave it, and say so to the author.

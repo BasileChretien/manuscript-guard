@@ -21,8 +21,10 @@ citation changed is refused, since a binding replaced by the number it shows wou
 every check until the analysis changed, and the co-author's point is made at its source, in
 the analysis or the ledger. A citation a co-author inserted with their own reference manager
 is named, with its key where `references.bib` holds it, and not merged as text. A paragraph
-moved in Word is moved in the source. A LaTeX manuscript has no round trip yet: `import`
-refuses it.
+moved in Word is moved in the source. Words that came back in italics, bold, a subscript or the
+like, or without it, are listed as the source would write them (`*E. coli*`), for you to set there:
+`import` takes words from Word and not how they are set. A LaTeX manuscript has no round trip yet:
+`import` refuses it.
 
 To have written exactly what you saw, take the `fingerprint` that `import --json` prints and give
 it to `--apply` as `--agreed`. Where the document, the text or a record changed since so that it

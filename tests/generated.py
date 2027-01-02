@@ -23846,6 +23846,70 @@ def figures_left_on(draw: st.DrawFn) -> tuple[dict[str, Any], list[list[Any]]]:
     return {"blocks": blocks, "cut": cut}, left
 
 
+#: How a word can be set in Word, each as its run's property writes it on and off.
+SET_IN_WORD = {
+    "bold": ("<w:b/>", '<w:b w:val="0"/>'),
+    "italic": ('<w:i w:val="true"/>', '<w:i w:val="false"/>'),
+    "strike": ('<w:strike w:val="1"/>', '<w:strike w:val="off"/>'),
+    "small caps": ("<w:smallCaps/>", '<w:smallCaps w:val="0"/>'),
+    "underline": ('<w:u w:val="single"/>', '<w:u w:val="none"/>'),
+    "highlight": ('<w:highlight w:val="yellow"/>', '<w:highlight w:val="none"/>'),
+    "superscript": ('<w:vertAlign w:val="superscript"/>', '<w:vertAlign w:val="baseline"/>'),
+}
+
+
+@st.composite
+def words_set_otherwise(draw: st.DrawFn) -> tuple[str, str, list[tuple[str | None, str]]]:
+    """A paragraph as it was sent and as it came back, each as Word writes it, and the words that
+    are to be told, each as it was, None for a new word, and as it is.
+
+    Each word is set in some of the ways of `SET_IN_WORD`, a run of its own or cut in two, its other
+    properties left out or written as off, and each space is set in any way. Five words apart from
+    one another differ: one is set in one way more, one in one way less, one is another word set
+    alike, one is new and set so, and one is new and set as nothing is."""
+    ways = sorted(SET_IN_WORD)
+    words = draw(st.permutations(FILLER))[:17]
+    some = st.sets(st.sampled_from(ways), max_size=2)
+    sent = [(word, draw(some)) for word in words[:15]]
+    came = list(sent)
+    more, less, other, new, plain = draw(st.permutations((1, 4, 7, 10, 13)))
+    way = draw(st.sampled_from(ways))
+
+    def written(word: str, held: set[str]) -> str:
+        from manuscript_guard.word_marks import MARKDOWN
+
+        pairs = [pair for mark, pair in MARKDOWN.items() if mark in held]
+        return "".join(a for a, _b in pairs) + word + "".join(b for _a, b in reversed(pairs))
+
+    sent[more] = (sent[more][0], sent[more][1] - {way})
+    came[more] = (sent[more][0], sent[more][1] | {way})
+    sent[less] = (sent[less][0], sent[less][1] | {way})
+    came[less] = (sent[less][0], sent[less][1] - {way})
+    came[other] = (words[15], sent[other][1])
+    told = {at: (written(*sent[at]), written(*came[at])) for at in (more, less)}
+    # A new word stands for one that was sent and was set in no way.
+    sent[new], came[new] = (sent[new][0], set()), (words[16], {way})
+    sent[plain], came[plain] = (sent[plain][0], set()), (f"{sent[plain][0]}x", set())
+    told[new] = (None, written(*came[new]))
+
+    def paragraph(held: list[tuple[str, set[str]]]) -> str:
+        def run(text: str, marks: set[str]) -> str:
+            off = draw(st.sets(st.sampled_from(ways)))
+            properties = "".join(
+                SET_IN_WORD[one][one not in marks] for one in ways if one in marks or one in off)
+            return (f'<w:r><w:rPr>{properties}</w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>')
+
+        out = []
+        for word, marks in held:
+            at = draw(st.integers(0, len(word) - 1))
+            out += [run(part, marks) for part in (word[:at], word[at:]) if part]
+            out.append(run(" ", draw(some)))
+        space = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        return f'<w:p xmlns:w="{space}">{"".join(out)}</w:p>'
+
+    return paragraph(sent), paragraph(came), [told[at] for at in sorted(told)]
+
+
 @st.composite
 def sessions(draw: st.DrawFn) -> dict[str, Any]:
     """A paper, what a co-author did to it in Word, and what its author did meanwhile.

@@ -496,6 +496,13 @@ def test_the_question_has_a_limit_of_time_whatever_answers(
     assert "Ollama did not answer" in out
 
 
+def test_an_ollama_that_is_there_and_slow_is_waited_for() -> None:
+    """A real one took 31.5 seconds to say what a model holds, whose file nothing had opened that
+    day, and more than three for its list on a busy computer (2027-01-02). Cut off after five, it
+    was said not to answer, and the second try went well."""
+    assert ollama.PATIENCE >= 60
+
+
 # --------------------------------------------------------------------- what is asked, and whom
 
 

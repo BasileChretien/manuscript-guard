@@ -125,7 +125,7 @@ def _is_one(folder: Path) -> None:
                                 f"{MARK} in it. Nothing was deleted")  # fmt: skip
         raise ContractError(f"{folder} is in {found.folder}, which is the marked folder, and is "
                             "deleted whole: name that one. Nothing was deleted")  # fmt: skip
-    if _is_elsewhere(os.lstat(folder)):
+    if is_elsewhere(os.lstat(folder)):
         raise ContractError(f"{folder} is a link to {os.path.realpath(folder)}: name that one. "
                             "Nothing was deleted")  # fmt: skip
     if folder.parent == folder or _holds_the_home(folder):
@@ -146,7 +146,7 @@ def _in(folder: Path, under: str = "") -> Iterator[Entry]:
         names = sorted(one.name for one in found)
     for name in names:
         what = os.lstat(folder / under / name)
-        if _is_elsewhere(what):
+        if is_elsewhere(what):
             yield Entry(under + name, LINK, 0, what.st_mtime_ns)
         elif stat.S_ISDIR(what.st_mode):
             yield from _in(folder, f"{under}{name}/")
@@ -155,7 +155,7 @@ def _in(folder: Path, under: str = "") -> Iterator[Entry]:
             yield Entry(under + name, FILE, what.st_size, what.st_mtime_ns)
 
 
-def _is_elsewhere(what: os.stat_result) -> bool:
+def is_elsewhere(what: os.stat_result) -> bool:
     return stat.S_ISLNK(what.st_mode) or bool(getattr(what, "st_reparse_tag", 0) & _ELSEWHERE)
 
 
@@ -200,7 +200,7 @@ def _marked_again(folder: Path, left: list[Left]) -> list[Left]:
         return [*left, Left(MARK, f"it could not be put back: {why}")]
     places = [folder / one for one in _RULE]
     with contextlib.suppress(OSError, ValueError):  # settings that came unreadable stay so
-        if not any(os.path.lexists(at) and _is_elsewhere(os.lstat(at)) for at in places):
+        if not any(os.path.lexists(at) and is_elsewhere(os.lstat(at)) for at in places):
             tell_claude_code(folder)
     return left
 

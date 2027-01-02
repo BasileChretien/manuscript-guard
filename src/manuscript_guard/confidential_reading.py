@@ -87,9 +87,9 @@ def _audits(args: argparse.Namespace) -> list[str]:
         if not _is_marked(path):
             papers.append(path)
             continue
-        newest = _versions(path)[-1]
-        read = [file for file in newest.files if _is_a_paper(file)]
-        left = [file for file in newest.files if file not in read and not _is_an_input(file)]
+        newest = versions_in(path)[-1]
+        read = [file for file in newest.files if is_a_paper(file)]
+        left = [file for file in newest.files if file not in read and not is_an_input(file)]
         left += [file for file in (newest.letter, newest.comments) if file is not None]
         if not read:
             raise ContractError(f"version {newest.number} in {path} has no file that audit reads "
@@ -101,13 +101,13 @@ def _audits(args: argparse.Namespace) -> list[str]:
     return said
 
 
-def _is_a_paper(file: Path) -> bool:
+def is_a_paper(file: Path) -> bool:
     from manuscript_guard.audit import PAPER_SUFFIXES
 
-    return file.suffix.lower() in PAPER_SUFFIXES and not _is_an_input(file)
+    return file.suffix.lower() in PAPER_SUFFIXES and not is_an_input(file)
 
 
-def _is_an_input(file: Path) -> bool:
+def is_an_input(file: Path) -> bool:
     """A `.tex` that starts no document: it is read where another inputs it."""
     from manuscript_guard.auditing.latex import is_entry
 
@@ -124,7 +124,7 @@ def _compares(args: argparse.Namespace) -> list[str]:
         raise ContractError("name the version before and the revised one, or the folder of a "
                             "paper a journal sent (`manuscript-guard confidential`), which lists "
                             "both")  # fmt: skip
-    folder, versions = args.old, _versions(args.old)
+    folder, versions = args.old, versions_in(args.old)
     if len(versions) < 2:
         raise ContractError(f"{folder} holds one version, and there is none to compare it with: "
                             "add the next with `manuscript-guard confidential add`")  # fmt: skip
@@ -149,7 +149,7 @@ def _compares(args: argparse.Namespace) -> list[str]:
 # ---------------------------------------------------------------------------------- the list
 
 
-def _versions(folder: Path) -> list[Version]:
+def versions_in(folder: Path) -> list[Version]:
     """The versions in the list of a marked folder, the newest last. An error where the list cannot
     be read, or where a file of the last two is gone: a report on the rest would be taken for a
     report on the whole."""

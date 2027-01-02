@@ -93,6 +93,7 @@ NAMES_IT = [
     'manuscript-guard audit "../a paper/x.md"',
     'manuscript-guard confidential show "{at}"',
     'manuscript-guard confidential delete "{at}" --agreed 0123456789abcdef',
+    'manuscript-guard confidential read "{at}" --model gemma4:26b --dry-run',
     'Get-Content -LiteralPath "{at}/x.md"',
     'Set-Location -Path "../a paper"; Get-ChildItem',
 ]
@@ -126,12 +127,14 @@ def test_a_command_that_names_it_is_refused(
     "python -c \"from manuscript_guard.cli import main; main(['confidential', verb, f])\"",
     # After where the output goes, in the list of PowerShell, in a command whose output is read.
     "mguard confidential 2>/dev/null $V $F", "mguard confidential *>$null $V $F",
-    "mguard confidential --agreed 0123456789abcdef $V $F",
+    "mguard confidential --agreed 0123456789abcdef $V $F", "cd $D; mguard confidential delete read",
     "mguard confidential @($V, $F)", "mguard confidential @('delete', $F)",
     'grep odds <(mguard confidential delete "$F" --dry-run)',
     "mguard confidential --agreed (Get-Content a.txt) delete $F",
     'eval "mguard confidential" delete $F',
     "python -c \"run(['mguard', 'confidential'] + ['delete', f])\"",
+    'cd $D; mguard confidential --file "my own paper.md" $V .',
+    'mguard confidential --file "$D/my own paper.md" $V "$D"',
 ])  # fmt: skip
 def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
     command: str, desk: Path, capsys, monkeypatch
@@ -145,7 +148,42 @@ def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
 
 
 @pytest.mark.parametrize("command", [
+    'manuscript-guard confidential read "$F" --model gemma4:26b --agreed 0123456789abcdef',
+    "mguard confidential --model gemma4:26b read $F", "cd $D; mguard confidential 're''ad' .",
+    'mguard confidential --model "$M" read "$F"', "mguard confidential --dry-run 2>$null read $F",
+    "python -c \"import subprocess; subprocess.run(['mguard', 'confidential', 'read', f])\"",
+    # After an option that takes several words, or a name with spaces in it.
+    'cd $D; mguard confidential --file "my paper.md" --model m read . --agreed 0123456789abcdef',
+    "cd $D; mguard confidential --file a.md b.md c.md --model m read .",
+    "cd $D; mguard confidential --model m --file a.md b.md c.md -- read .",
+    'cd $D; mguard confidential --report-draft "my new report.md" read .',
+    'mguard confidential --file "$D/my paper.md" --model "$M" read "$D"',
+    "python -c \"run(['mguard', 'confidential', '--file', 'my own paper.md', 'read', f])\"",
+    # A name that holds what would end a command, or a verb.
+    'cd $D; mguard confidential --file "Smith & Jones.docx" --model m read .',
+    "cd $D; mguard confidential --file 'a; b.docx' 'what to show first.md' --model m read .",
+    'cd $D; mguard confidential --file "Confidential & old.docx" read .',
+    'mguard confidential --file "$D/Smith & Jones.docx" --model m read $D',
+    # The same, in the quotes of another command.
+    "bash -c 'cd $D; mguard confidential --file \"Smith & Jones.docx\" --model m read .'",
+    "python -c \"run(['mguard', 'confidential', '--file', 'Smith & Jones.docx', 'read', f])\"",
+])  # fmt: skip
+def test_a_reading_by_a_model_is_the_persons_where_the_folder_cannot_be_told(
+    command: str, desk: Path, capsys, monkeypatch
+) -> None:
+    for in_claude_code, said in ((str(desk), "ask"), ("", "deny")):
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", in_claude_code)
+        found = sent(command, desk, capsys)
+        assert decision(found) == said and "`manuscript-guard confidential read`" in reason(found)
+
+
+@pytest.mark.parametrize("command", [
     "manuscript-guard confidential show $F", "mguard confidential start $F $P; git tag --delete x",
+    "mguard confidential add $F --version 'to read/x.docx'", "mguard confidential show read",
+    'echo "manuscript-guard confidential is for a paper you read"',
+    "rg 'mguard confidential' read.md",
+    "echo 'manuscript-guard confidential says what --file gives a model to read'",
+    "mguard read $F --what results", "git commit -m 'manuscript-guard confidential: read again'",
     "mguard check; echo confidential delete", "mguard confidential show delete-me",
     "mguard confidential start reviews/delete $P", "mguard confidential --help",
     "mguard confidential add $F --letter 'to delete/letter.docx'", "mguard confidential; ls $F",
@@ -164,7 +202,8 @@ def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
 ])  # fmt: skip
 def test_another_verb_is_not_a_deletion(command: str, desk: Path, capsys) -> None:
     found = sent(command, desk, capsys)
-    assert found is None or "confidential delete" not in reason(found)
+    assert found is None or not {"confidential delete`", "confidential read`"} & {
+        one for one in ("confidential delete`", "confidential read`") if one in reason(found)}
 
 
 #: Names a folder may have that a shell takes as they stand, with a sign at which the hooks' reader

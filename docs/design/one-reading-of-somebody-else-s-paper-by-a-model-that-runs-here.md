@@ -1,6 +1,7 @@
 # One reading of somebody else's paper by a model that runs here
 
-Designed 2026-12-31. Nothing of it is built. A journal sends a paper in confidence, and it lies in
+Designed 2026-12-31, and built in two pull requests (#1384, #1386). A journal sends a paper in
+confidence, and it lies in
 [a folder that says so](somebody-else-s-paper-is-in-a-folder-that-says-so.md), which no model is
 given. Basile decided on 2026-12-30, for release 0.3 of the desktop app, that one kind of model may
 read it all the same: one that Ollama runs on the person's own computer. It lists its points and
@@ -60,10 +61,12 @@ Each of these stops a run alone, and each is tested with the others taken away.
 3. **The request asks for a model that runs here**, by the ending `:local`. The list is read before
    the paper is sent, and a name can be given to another model in between.
 4. **While the command runs, this process sends nothing to another address.** Python says where each
-   connection goes before it is made, and each packet sent without one, under two names. A watch on
-   both lets through Ollama's address on this computer and stops the rest, whichever line of code
-   asks for it. Tried on 2026-12-31 with two small servers on one computer: the second heard
-   nothing. It is the counterpart of the watch on files that the marked folder has.
+   connection goes before it is made, each packet sent without one, and each name whose address is
+   asked, under a name of its own. A watch on all of them lets through Ollama's address on this
+   computer and stops the rest, whichever line of code asks for it. The address has to be one of
+   this computer's as numbers, so a `localhost` that was led to another computer is stopped too.
+   Tried on 2026-12-31 with two small servers on one computer: the second heard nothing. It is the
+   counterpart of the watch on files that the marked folder has.
 
 What Ollama does with the text after that is Ollama's to say. The command takes its word, and says
 so.
@@ -72,12 +75,16 @@ so.
 
 It reads the newest version in the folder's list, the supplement with it, as `audit` does: Word,
 PDF, LaTeX and Markdown. A file given by hand goes before the list. What it does not read is named
-in the answer and in the draft: figures, a file of another kind, and that the tables of a PDF are
-lines and not cells.
+in the answer and in the draft: figures, a file of another kind, a `.tex` that the paper does not
+input, a package of the authors, how many equations a Word file has that were made in Word, and that
+the tables of a PDF are lines and not cells. What a paper in LaTeX inputs is among its files, so the
+yes is for it too.
 
 - The window is set for the text and the answer together. Nothing here counts a model's tokens
-  exactly, so the first size is an estimate. Where Ollama says that the text is too long, it is
-  asked again with a larger one, up to the most the model holds.
+  exactly, so the first size is an estimate. Where Ollama says that the text is too long, or the
+  answer was cut because the text had left too little of the window for it, it is asked again with a
+  larger one, up to the most the model holds. A paper full of numbers needs this: a token may be
+  one digit, and the estimate is three bytes.
 - Where that is not enough, **nothing is read**, and the answer says how long the paper is, how
   much the model holds, and that the paper can be given without its supplement. No part is ever
   read in the place of the whole.
@@ -110,7 +117,9 @@ one, so this is a shape of its own. The engine then does the rest:
 - **The section is where the words stand**, and not what the model says.
 - **A point or a summary that says what should become of the paper is set apart too**: "should be
   rejected", "major revision", "suitable for publication". This is a short list of phrases, and one
-  that it does not have goes through.
+  that it does not have goes through. What a review says in the same words of something else stays:
+  the data to be deposited before publication, a hypothesis that cannot be rejected, the code of
+  the study that should be published. That list is short too.
 
 What is set apart is given with its reason, and is in no draft. A point that is not set apart may be
 wrong all the same: its words are in the paper, and what it says of them is the model's. The answer
@@ -119,8 +128,8 @@ begins with that.
 ## What is kept
 
 The reading, as `readings/1.json` in the marked folder and nowhere else: the model with its digest,
-Ollama's version, the day, the files with their digests, the day of the person's yes, the summary,
-the points, and what was set apart. So it goes with the folder when that is deleted, and no agent
+Ollama's version, the files with their digests, the day it was read on the person's yes, the
+summary, the points, and what was set apart. So it goes with the folder when that is deleted, and no agent
 opens it. A second reading is `2.json`, and none is written over. `show` lists them.
 
 A reading of a version before the newest is said to be one, in the answer and in the draft.
@@ -181,22 +190,45 @@ By hand, before a release, on a paper that may be used for it: two models on a r
 them passed on under another name; a paper that is too long; and on a Mac with the MLX engine, what
 is left on the disk.
 
+**Tried by hand on 2027-01-02**, on Windows with Ollama 0.40.26, on an invented paper with faults put
+into it. All but the Mac was tried.
+
+- `gemma4:26b-a4b` and `qwen3.8:27b` each read it whole, in one and a half and three minutes, and
+  each named most of the faults. That is one reading each, and no measure of a model. A point that
+  misquoted a supplement was set apart.
+- A second Ollama passed a model on to a small server on the same computer. Asked by the model's
+  plain name, that server heard the text. Through the command it heard nothing, and nothing either
+  where the list was made to say that the model runs here.
+- A supplement full of numbers was refused at the first size, and read at the second. One that just
+  fitted left 679 tokens for the answer, which was then said to come from a model that reasons at
+  length: it is now asked again.
+- Ollama took 31 seconds to say what a model holds, and was said after five not to answer: it now has
+  a minute.
+- A PDF, white words that tell a model to praise, a limit of six seconds, and Ctrl-C while it read:
+  each as it is written here, and the model stopped with the command.
+
 ## In two pull requests
 
 1. `confidential read` with `--dry-run`, the reading and its data.
 2. `--report-draft`.
 
-## Questions for Basile
+## Basile's answers of 2027-01-01
 
-Each is to be built as recommended unless he says otherwise.
+Each is the recommendation, and is built so.
 
-1. **How is a paragraph of the model marked in the Word file?** Recommended: with the word `[Model]`
-   at its beginning, beside a style. It has to be deleted by hand from each paragraph that is kept.
-   A colour alone asks for nothing, and is gone once the text is pasted into a journal's form.
-2. **Is the supplement read with the paper?** Recommended: yes, where both fit. Where they do not,
-   the answer says so and the paper can be given alone. The other way reads the paper alone every
-   time, which is faster on a small computer, and leaves out what the Methods often point to.
-3. **Ollama may keep the text on the disk for a day**, on a Mac that uses its MLX engine.
-   Recommended: say so before the question, and again when the folder is deleted. The text does not
-   leave the computer. The other way refuses such a computer, and whoever has only that one has no
-   reading.
+1. **A paragraph of the model begins with the word `[Model]`.** It has to be deleted by hand from each
+   paragraph that is kept. A colour alone asks for nothing, and is gone once the text is pasted into
+   a journal's form.
+2. **The style is on that word, and not on its paragraph.** With it on the paragraph, a colour would
+   stay after the word is gone, until it is changed by hand.
+3. **The supplement is read with the paper**, where both fit. Where they do not, nothing is read, and
+   the paper can be given alone with `--file`. The other way read the paper alone every time, which
+   is faster on a small computer, and left out what the Methods often point to.
+4. **Where Ollama may keep the text on the disk for a day**, on a Mac that uses its MLX engine, it is
+   said before the question, and again when the folder is deleted. The text does not leave the
+   computer. The other way refused such a computer, and whoever has only that one had no reading.
+5. **An answer may be 8,192 tokens long.** Twenty points take about 3,000, and the rest is for a model
+   that reasons although it is asked not to. A lower limit would take models that hold less, and cut
+   off more answers.
+6. **A model that cannot be used is listed with the reason**, one that Ollama passes on among them.
+   Whoever looks for a model by its name finds it.

@@ -1883,6 +1883,21 @@ features:
       taken for a person when it runs `audit`. A copy made elsewhere has no mark, and stays when
       the folder is deleted.
 
+  - id: confidential-read
+    stage: others
+    title: One reading by a local model
+    says: >-
+      Where the journal allows it, has a model that Ollama runs on this computer read somebody
+      else's paper once, whole, and gives its points, each under the section where the words it
+      quotes stand. No other model is given the paper, and nothing else is connected to meanwhile.
+    status: works
+    commands: [confidential]
+    tests: [tests/test_confidential_read.py]
+    docs: docs/refereeing.md#one-reading-by-a-model-on-your-own-computer
+    limits: >-
+      A model is often wrong, and nothing here measures how often. That it runs on this computer is
+      Ollama's word. Some builds of Ollama keep the text on the disk for a day.
+
   - id: referee-report
     stage: others
     title: Start a referee's report

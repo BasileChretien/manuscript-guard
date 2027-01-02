@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/confidential-reply/1",
+  "title": "What a model on this computer answers on somebody else's paper",
+  "description": "The one JSON object that `manuscript-guard confidential read` asks a model for. It has no place for a verdict, and an answer that gives one is refused.",
+  "type": "object",
+  "required": [
+    "summary",
+    "points"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "summary": {
+      "description": "What the paper claims, and on what evidence.",
+      "type": "string",
+      "minLength": 1
+    },
+    "points": {
+      "description": "Its weaknesses.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": [
+          "severity",
+          "quote",
+          "point"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "severity": {
+            "description": "major where a conclusion may not hold because of it.",
+            "enum": [
+              "major",
+              "minor"
+            ]
+          },
+          "quote": {
+            "description": "The words of the paper it is about, or the title of the section where something is missing.",
+            "type": "string"
+          },
+          "point": {
+            "description": "What is wrong or missing there.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

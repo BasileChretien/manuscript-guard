@@ -171,7 +171,8 @@ yes. `keys` is true where it is done under a key of the person's, which `run` ca
 ([below](#a-key-for-one-job-keys)). `doctor`'s is not a yes to `says` but to a plan the person has
 seen: `agreed` takes that plan's fingerprint ([below](#asking-before-an-install-doctor)). So does
 `confidential`'s, of the list of what would be deleted
-([below](#deleting-somebody-elses-paper-confidential)).
+([below](#deleting-somebody-elses-paper-confidential)), or of what would be read by which model
+([below](#one-reading-of-somebody-elses-paper-confidential)).
 `manuscript_guard.serve.declared.applying` works this out in Python.
 
 - An effect listed may not happen. `lookup` sends nothing where every work was looked up
@@ -921,7 +922,8 @@ not have, so a front end asks the person itself:
    Nothing is deleted. Show the person every one of `files`, what they put there themselves too, with
    `bytes`, and say that it is for good. Say what is not reached: the file that was copied in, a copy
    made elsewhere, a cloud drive's own history, a backup, and where `repository` is not null, that
-   repository's commits.
+   repository's commits. Where `readings` is not empty, a model read the paper, and Ollama can keep
+   what it read: on some Macs, on the disk for a day after its last use.
 2. On their yes, run it with
    `{"verb": "delete", "folder": "<folder>", "agreed": "<fingerprint>", "json": true}`.
 
@@ -933,6 +935,38 @@ still marked: say which, and once it is closed begin again at 1, since the list 
 Where the only one is `"."`, all that was in the folder is gone, and the folder stays, empty and with
 no mark: a program is in it, or the person may not write in the folder above it. `why` says which, in
 the system's words. Before the second step a front end closes what it has open there itself.
+
+It is an `act`: only the person's own click starts it.
+
+## One reading of somebody else's paper: `confidential`
+
+A model that Ollama runs on this computer can read such a paper once
+([refereeing.md](refereeing.md#one-reading-by-a-model-on-your-own-computer)). The command asks at a
+terminal whether the journal allows it, so a front end asks that itself:
+
+1. Run `confidential` with `{"verb": "read", "folder": "<folder>", "dry_run": true, "json": true}`
+   ([`confidential-read.schema.json`](../src/manuscript_guard/contracts/schemas/confidential-read.schema.json)).
+   Nothing is read by a model. `models` are those of this computer's Ollama, and `why` is null for
+   each that can be used. Where none can, `silent` says why, or the list is empty. Choose none for the
+   person, and remember none.
+2. Run it again with `"model": "<name>"`. Show what would be read (`files`, `words`), what would not
+   (`not_read`, `notes`), and where `to_a_model` is above 0, that so many places in the paper tell a
+   model what to do. Say that Ollama can keep the text on the disk for a day, on some Macs. Then ask:
+   "Many journals forbid this, or want to be asked first, even for a model on your own computer. Has
+   this journal allowed it?"
+3. On their yes, run it with `{"verb": "read", "folder": "<folder>", "model": "<name>", "agreed":
+   "<fingerprint>", "json": true}`, and `minutes` where 60 is not enough. It may take all of them:
+   cancel the job where the person stops it, and nothing is kept.
+
+Exit 2 is that nothing was begun: the model does not run here, the paper is too long for it, or
+something changed since it was shown. Standard error says which, and the person is asked again. With
+exit 0 `reading` is the reading, which is kept at `kept` in the folder. With exit 1 `failed` says why
+there is none, in a word and in a sentence. Where the word is `not-kept`, the file could not be
+written, and `reading` has it all the same.
+
+Say beside the points that a model is often wrong. What is in `apart` is not for use, and `why` says
+why: show it apart or not at all. A front end that writes a report from the points marks each
+paragraph as the model's until the person has taken it over.
 
 It is an `act`: only the person's own click starts it.
 

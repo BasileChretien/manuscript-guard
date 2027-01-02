@@ -1074,11 +1074,18 @@ def test_a_pdf_is_read_and_its_tables_said_to_be_lines(
 def test_deleting_it_says_what_ollama_may_still_keep(
     folder: Path, runner: Runner, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Whether a reading is in the folder or not: one that was stopped or failed leaves none, and
+    the model was given the paper all the same."""
+    keeps = "If a model on this computer was given the paper, Ollama can keep what it read"
+    runner.turns = ["no report at all"]
+    assert _agreed(folder, capsys)[0] == 1 and runner.sent
+    assert not (folder / "readings").exists()
     assert main(["confidential", "delete", str(folder), "--dry-run"]) == 0
-    assert "Ollama" not in capsys.readouterr().out
-    _agreed(folder, capsys)
+    assert keeps in capsys.readouterr().out
+    runner.turns = [GOOD]
+    assert _agreed(folder, capsys)[0] == 0
     assert main(["confidential", "delete", str(folder), "--dry-run"]) == 0
-    assert "Ollama" in capsys.readouterr().out
+    assert keeps in capsys.readouterr().out
     assert main(["confidential", "delete", str(folder), "--dry-run", "--json"]) == 0
     seen = json.loads(capsys.readouterr().out)
     Draft202012Validator(load_schema("confidential-deletion")).validate(seen)

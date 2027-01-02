@@ -922,8 +922,9 @@ not have, so a front end asks the person itself:
    Nothing is deleted. Show the person every one of `files`, what they put there themselves too, with
    `bytes`, and say that it is for good. Say what is not reached: the file that was copied in, a copy
    made elsewhere, a cloud drive's own history, a backup, and where `repository` is not null, that
-   repository's commits. Where `readings` is not empty, a model read the paper, and Ollama can keep
-   what it read: on some Macs, on the disk for a day after its last use.
+   repository's commits. Say of every folder that if a model on this computer was given the paper,
+   Ollama can keep what it read: on some Macs, on the disk for a day after its last use. An empty
+   `readings` does not rule that out: a reading that was stopped or failed leaves no file.
 2. On their yes, run it with
    `{"verb": "delete", "folder": "<folder>", "agreed": "<fingerprint>", "json": true}`.
 

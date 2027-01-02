@@ -113,7 +113,8 @@ def test_it_says_what_it_does_not_reach(folder: Path, capsys: pytest.CaptureFixt
     out = capsys.readouterr().out
     assert not folder.exists() and "for good" in out
     for beyond in ("the file you copied in", "a copy made elsewhere", "history of a cloud drive",
-                   "a backup", f"the git repository {folder.parent}"):  # fmt: skip
+                   "a backup", f"the git repository {folder.parent}",
+                   "If a model on this computer was given the paper, Ollama can keep"):  # fmt: skip
         assert beyond in out, beyond
 
 

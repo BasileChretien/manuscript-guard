@@ -125,7 +125,8 @@ This lists every file in the folder, yours too, and asks you to type `yes`. They
 good, and do not go to the bin. Where one is open in Word, it is named and stays, and what stays is
 still marked: close it and delete again. Nothing is deleted where the folder holds a project, a git
 repository or another such folder. The file you copied in is not in the folder, so it stays where it
-was, as does any copy made elsewhere, by a cloud drive or a backup for instance. `--dry-run` lists the
+was, as does any copy made elsewhere, by a cloud drive or a backup for instance. If a model on your
+computer was given the paper, Ollama can keep what it read, as said above. `--dry-run` lists the
 files and deletes nothing.
 
 #### What the mark does not stop

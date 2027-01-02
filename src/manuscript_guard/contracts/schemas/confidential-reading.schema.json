@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/confidential-reading/1",
+  "title": "One reading of somebody else's paper by a model on this computer",
+  "description": "readings/1.json, 2.json and so on, in a folder marked as somebody else's paper: what a model that Ollama runs here said of the paper, held to the paper's own words. It is deleted with the folder. A field added keeps the schema's number; a field renamed or removed raises it.",
+  "type": "object",
+  "required": [
+    "schema",
+    "day",
+    "model",
+    "ollama",
+    "version",
+    "files",
+    "not_read",
+    "notes",
+    "words",
+    "to_a_model",
+    "summary",
+    "summary_apart",
+    "points",
+    "apart"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/confidential-reading/1"
+    },
+    "day": {
+      "description": "The day it was read, on the person's yes that this journal allows it.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "name",
+        "digest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "As Ollama writes it.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "digest": {
+          "description": "Of its files, as Ollama gives it.",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "ollama": {
+      "description": "The version of Ollama that ran it.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "version": {
+      "description": "The number of the version that was read, from 1, or null where the files are of none or of several.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "files": {
+      "description": "The files that were read, the paper first.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "sha256"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Its path from the folder.",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "not_read": {
+      "description": "Files of the same version that were not.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "notes": {
+      "description": "What was not read of the files that were, each in a sentence.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "words": {
+      "description": "How many words were read.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "to_a_model": {
+      "description": "How many places in the files tell a model what to do. What the model said is then to be doubted.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "summary": {
+      "description": "What the paper claims, as the model says it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "summary_apart": {
+      "description": "\"verdict\" where the summary says what should become of the paper, and is not for use; else null.",
+      "enum": [
+        "verdict",
+        null
+      ]
+    },
+    "points": {
+      "description": "Those whose words stand in the paper, in the order of the paper, the major ones first within a section.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "severity",
+          "quote",
+          "point",
+          "file",
+          "section"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "severity": {
+            "description": "As the model gave it.",
+            "enum": [
+              "major",
+              "minor"
+            ]
+          },
+          "quote": {
+            "description": "The words of the paper it is about, as the model gave them.",
+            "type": "string"
+          },
+          "point": {
+            "description": "What the model says of them. It may be wrong.",
+            "type": "string",
+            "minLength": 1
+          },
+          "file": {
+            "description": "The path of the file the words stand in, one of `files`: the first where several have them.",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "section": {
+            "description": "The title of the section the words stand in, found by looking for them; null before the first heading, or in a table or a caption of LaTeX.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "apart": {
+      "description": "Those that are not for use, each with why.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "severity",
+          "quote",
+          "point",
+          "why"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "severity": {
+            "description": "As the model gave it.",
+            "enum": [
+              "major",
+              "minor"
+            ]
+          },
+          "quote": {
+            "description": "The words of the paper it is about, as the model gave them.",
+            "type": "string"
+          },
+          "point": {
+            "description": "What the model says of them. It may be wrong.",
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "description": "not-in-paper: the words it quotes are not in the paper. too-short: they are fewer than four, and no heading. verdict: it says what should become of the paper.",
+            "enum": [
+              "not-in-paper",
+              "too-short",
+              "verdict"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

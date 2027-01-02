@@ -57,6 +57,23 @@ a fix".
   - A person's own `check` of a project that a marked folder was moved into reads what is there, as it
     reads the rest of the folder. Pinned by
     `tests/test_confidential.py::test_a_person_s_check_reads_a_marked_folder_in_their_project`.
+- **That a model read somebody else's paper on this computer is Ollama's word**
+  (`confidential_model.py`, `panel/here.py`, docs/refereeing.md, "One reading by a model on your own
+  computer"; 2026-12-31). The command connects to Ollama's address on this computer and to no other.
+  It cannot see that the program there is Ollama, or that somebody led that address to another
+  computer, with a tunnel for instance. Accepted.
+  - The watch on connections is Python's, so it does not see what another program does that the
+    command starts. `pdftotext` is the one that is given the paper, as `audit` gives it. Accepted.
+  - What says what should become of the paper is known by a short list of phrases, in English. A
+    verdict in other words stays among the points. Pinned by
+    `tests/test_confidential_read.py::test_a_verdict_in_other_words_is_not_seen`.
+  - What only uses the words of a verdict is known by a list as short: the data to be deposited
+    before publication, a null hypothesis that cannot be rejected in the same sentence. Said
+    otherwise, a good point is set apart, and is still shown, with that reason. Pinned by
+    `tests/test_confidential_read.py::test_what_is_no_verdict_may_be_taken_for_one`.
+  - Words that tell a model what to do are counted in all of a Word file, and in the text alone of
+    another kind: white text in a PDF is read as the rest and is not said to be hidden. Pinned by
+    `tests/test_confidential_read.py::test_words_meant_for_a_model_are_counted_before_the_question_and_after`.
 - **An audit reads what a paper's statements say only as far as Basile chose to**
   (`auditing/statements.py`, docs/audit.md, "The statements"; 2026-12-16): each point below is
   a choice he made, and the notes say nothing past it. Accepted.
@@ -1412,23 +1429,24 @@ a fix".
 - **`submit --document` with `--skip-checks` packs the supplement last built, whatever its
   text.** It builds nothing: it takes the supplement beside the document given, or else the
   one in `build/`. That the one in `build/` is of an older text is what the checks say
-  (`document-stale`), and they were skipped; the pack's manifest says that they were, and not
-  which document is old.
+  (`document-stale`), and they were skipped; the pack's manifest says that they were, and which
+  document is old, as `pack-stale` and `submit --made` do.
   Pinned by `tests/test_edited_word.py::test_a_pack_of_a_document_given_takes_the_supplement_last_built`.
 - **What is said of a pack of an earlier version leaves some changes out, and says some that show
   nothing.** `pack-stale` holds the pack to the manuscript's text, the values, the cited works and the
   alternative texts it prints, the title page, the journal's name, the pictures, the reporting records
-  and the answers to the reviewers. The points below are those known. Accepted.
+  and the answers to the reviewers. The points below are those known, and `submit --made` calls a pack
+  `current` in the same cases, but where a point says otherwise. Accepted.
   - A change of the journal's profile alone, whose rules `journal-checklist.md` lists, is not said,
     nor is one of a reporting guideline's, whose items stand in each `checklist-*.md`, a further
     answer of a co-author, which `coauthor-verification.md` holds, or a setting of `paper.yaml` that
     changes how a document prints, such as `code_links`.
     Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.
-  - A file of the pack edited in its folder is not said: its checksum is in the manifest, and
-    nothing reads the file again.
+  - A file of the pack edited in its folder is not said by `check`, which does not read it again.
+    `submit --made` does, and says what became of each file.
     Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.
-  - A pack an older version made has the digest of the manuscript's words alone, and nothing is said
-    of a result or a title page changed since.
+  - A pack an older version made has the digest of the manuscript's words alone, and `check` says
+    nothing of a result or a title page changed since. `submit --made` says that nobody knows.
     Pinned by `tests/test_pack_stale.py::test_a_pack_made_before_the_manifest_said_what_it_is_of`.
   - A picture or a reporting record is held by its bytes. A figure's PDF drawn again has another date
     in it, and is named as changed where it shows the same.
@@ -1442,9 +1460,13 @@ a fix".
   - A document given with `--document` that was built before a picture changed is taken to be of the
     pictures there are: the stamp of a build says nothing of them.
     Pinned by `tests/test_pack_stale.py::test_a_document_given_from_before_what_its_stamp_leaves_out`.
-  - A document given with `--document` that does not say what it was built from is taken to be of the
-    text there is when it is packed.
+  - A document given with `--document` that does not say what it was built from is taken by `check` to
+    be of the text there is when it is packed. `submit --made` says that nobody knows.
     Pinned by `tests/test_pack_stale.py::test_a_document_given_that_does_not_say_what_it_was_built_from`.
+  - So is a supplement beside it that does not say, and each box the journal takes as a file of its
+    own, once it is copied out of `build/` without the record beside it: a box's document says nothing
+    of its source itself. `submit --made` says that nobody knows.
+    Pinned by `tests/test_submit_made.py::test_a_box_is_held_to_the_record_beside_it`.
   - Of a document given that was built from other sources, which part of it is older is not said, and
     the sources may differ in what prints nothing, such as the time an analysis ran.
     Pinned by `tests/test_pack_stale.py::test_a_document_given_from_before_the_analysis_ran_again`.
@@ -3058,9 +3080,8 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `sign --json`, which write nothing. An approval that cannot be parsed stops
   `submit` after the pack is written, and one that breaks the schema is printed as a
   failure and not acted on. Approvals are not guarded against `cp` or `rm` from a shell.
-  Two authors of one name with neither ORCID nor e-mail share a file, an e-mail differing
-  only in characters outside `[\w.@-]` folds into another, a duplicate ORCID is not
-  flagged, and a very long name or a device name (`Con`, `Nul`) can make no file. The
+  Two authors of one name with neither ORCID nor e-mail share a file, a duplicate ORCID is
+  not flagged, and a very long name or a device name (`Con`, `Nul`) can make no file. The
   unsigned checklist in the pack does not say whether a sign-off was void or never made.
   Pinned by `tests/test_corruption.py::test_one_authorisation_is_given_per_provider`,
   `tests/test_corruption.py::test_a_model_no_sign_off_stands_for_is_refused_by_the_backstop`,
@@ -18254,6 +18275,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     already sent still holds it. The import does not know that it was withdrawn. The author deletes
     the file under `approvals/`, and that answers file with it: imported again, it approves again.
     Accepted.
+  - A page opened again after the browser's data were cleared has forgotten the approval, and shows
+    none. Where the browser refuses to keep a change, a page opened again knows only what was kept
+    before: it may show no approval, or not say that a file already saved holds one. Accepted.
+  - Two tabs of a browser that refuses to keep anything do not know of each other: an approval taken
+    back in one is still given in the other, and in a file saved there. Accepted.
   - When it was given is the clock of the co-author's computer, and of two approvals of earlier
     versions the later is known by it. Accepted.
   - A figure the page could not carry is named above the button, and the approval is of its number

@@ -379,7 +379,7 @@ def test_what_can_be_signed_is_what_there_is(project: Path) -> None:
 def said_by_ollama(monkeypatch, **row: Any) -> None:
     """The Ollama here lists `some-model` with these fields."""
     listed = {"models": [{"name": "some-model:latest", **row}]}
-    monkeypatch.setattr(ollama, "_answer", lambda: json.dumps(listed).encode())
+    monkeypatch.setattr(ollama, "_answer", lambda *_: json.dumps(listed).encode())
     monkeypatch.delenv(ollama.NO_OLLAMA, raising=False)
 
 
@@ -488,7 +488,7 @@ def test_the_letter_s_yes_holds_for_another_model_that_goes_to_the_same_address(
     servers, lab_s = "https://ollama.com:443", "https://gpu.lab.example:443"
     rows = [goes("here"), goes("also-here"), goes("away", servers), goes("also-away", servers),
             goes("lab", lab_s)]  # fmt: skip
-    monkeypatch.setattr(ollama, "_answer", lambda: json.dumps({"models": rows}).encode())
+    monkeypatch.setattr(ollama, "_answer", lambda *_: json.dumps({"models": rows}).encode())
     monkeypatch.delenv(ollama.NO_OLLAMA, raising=False)
     a_round(project)
 

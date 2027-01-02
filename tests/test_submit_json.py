@@ -287,7 +287,7 @@ def test_the_fixed_lists_are_the_engine_s_and_each_is_described() -> None:
 
 
 def test_the_schema_is_the_command_s_and_refers_to_the_build_s_and_check_s() -> None:
-    assert capabilities.OUTPUTS["submit"] == ("submit", "build", "check")
+    assert capabilities.OUTPUTS["submit"] == ("submit", "build", "check", "submit-made")
     text = json.dumps(load_schema("submit"))
     assert load_schema("submit")["$id"].endswith("/submit/1")
     assert f'"{load_schema("check")["$id"]}#/$defs/finding"' in text and '"severity"' not in text
@@ -305,7 +305,8 @@ def _least(folder: Path) -> tuple[dict[str, Any], str]:
         "ok": True, "stage": "submission", "mode": "offline", "mode_why": None,
         "pack": {"folder": str(folder), "checked": True, "files": [
             {"name": manifest.name, "path": str(manifest), "kind": "manifest"}]},
-        "earlier_pack": None, "kept": [], "error": None, "counts": {}, "findings": [],
+        "earlier_pack": None, "emptied": False, "kept": [], "error": None, "counts": {},
+        "findings": [],
         "not_packed": [{"kind": "abstract", "says": "abstract.txt is not written: no"}],
         "before_sending": [{"code": "covering-letter", "says": "Still to write."}],
     }  # fmt: skip
@@ -341,7 +342,7 @@ def test_the_rule_the_suite_is_held_to_notices_what_is_not_told(tmp_path: Path) 
     said, printed = _least(tmp_path)
     submit_tells_the_same(said, printed)
     for wrong in ({"not_packed": []}, {"before_sending": [{"says": "Not printed."}]},
-                  {"pack": None}, {"earlier_pack": str(tmp_path)},
+                  {"pack": None}, {"earlier_pack": str(tmp_path)}, {"emptied": True},
                   {"pack": {**said["pack"], "checked": False}}):  # fmt: skip
         with pytest.raises(AssertionError):
             submit_tells_the_same({**said, **wrong}, printed)

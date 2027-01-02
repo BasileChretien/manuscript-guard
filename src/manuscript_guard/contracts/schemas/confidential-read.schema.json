@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/confidential-read/1",
+  "title": "manuscript-guard confidential read --json",
+  "description": "What `manuscript-guard confidential read` prints with --json: with --dry-run, what would be read and by what, and with --agreed, the reading. Where nothing was begun (the model does not run here, the paper cannot be read whole, or it is not what was shown) it prints nothing here, says why on standard error and ends with exit status 2. A field added keeps the schema's number; a field renamed or removed raises it.",
+  "type": "object",
+  "required": [
+    "schema",
+    "folder",
+    "version",
+    "newest",
+    "files",
+    "not_read",
+    "notes",
+    "words",
+    "to_a_model",
+    "ollama",
+    "silent",
+    "models",
+    "model",
+    "fingerprint",
+    "reading",
+    "kept",
+    "failed"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/confidential-read/1"
+    },
+    "folder": {
+      "description": "The marked folder.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "version": {
+      "description": "The number of the version that was read, from 1, or null where the files are of none or of several.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "newest": {
+      "description": "The number of the newest version in the folder's list, or null where the list cannot be read.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "files": {
+      "description": "The files that are read, the paper first.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "sha256"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Its path from the folder.",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "not_read": {
+      "description": "Files of the same version that are not.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "notes": {
+      "description": "What is not read of the files that are, each in a sentence.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "words": {
+      "description": "How many words are read.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "to_a_model": {
+      "description": "How many places in the files tell a model what to do.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "ollama": {
+      "description": "The version of the Ollama of this computer, or null where it did not say.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "silent": {
+      "description": "Why none of its models can be used: it did not answer, or it is too old. Null where one may.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "models": {
+      "description": "Its models, those that can be used first.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "why",
+          "said"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "why": {
+            "description": "Null where it runs here and writes text. passed-on: Ollama sends what it is given to another computer. no-text: it writes none. not-said: Ollama does not say where it runs in a way that can be read.",
+            "enum": [
+              "passed-on",
+              "no-text",
+              "not-said",
+              null
+            ]
+          },
+          "said": {
+            "description": "The same in a sentence, or null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "model": {
+      "description": "The model that was named, or null where none was.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "name",
+        "digest",
+        "holds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "As Ollama writes it.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "digest": {
+          "description": "Of its files, as Ollama gives it.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "holds": {
+          "description": "How many tokens it holds at most, its answer among them.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "fingerprint": {
+      "description": "It stands for the folder, the files as they are and the model as it is. Given to --agreed on the person's yes that this journal allows it, it has them read; where one of them changed since, nothing is read. Null where no model was named.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "reading": {
+      "description": "What the model said, as it is kept (confidential-reading.schema.json), or null.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "kept": {
+      "description": "The file it is kept in, from the folder, or null.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "failed": {
+      "description": "Why there is no reading, or why it was not kept, or null. The paper was given to the model on this computer all the same.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "why",
+        "said"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "why": {
+          "description": "not-here: Ollama says that the model does not run here. went-on: it says that it passed the text on. too-long: the paper, or the paper with an answer, is more than the model holds. cut: the model did not read all of it. cut-short: its answer was not finished. timeout: it did not answer in time. unreadable: its answer is of another shape. not-kept: the file could not be written, and the reading is given here. failed: anything else that Ollama said.",
+          "enum": [
+            "not-here",
+            "went-on",
+            "too-long",
+            "cut",
+            "cut-short",
+            "timeout",
+            "unreadable",
+            "not-kept",
+            "failed"
+          ]
+        },
+        "said": {
+          "description": "The same in a sentence.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

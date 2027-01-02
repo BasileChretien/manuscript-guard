@@ -62,7 +62,45 @@ backslash in its name, which the list cannot hold.
 A report that is written outside the folder has no mark, and the command says so. Name a file in the
 folder instead: `--report-draft reviews/2027-a/report.md`.
 
-Once your review is sent, and unless the journal wants you for the next round, delete the paper:
+#### One reading by a model on your own computer
+
+Many journals forbid giving a paper to a model, or want to be asked first, even where the model runs
+on your own computer. Ask yours. Where it allows it, one command has such a model read the paper once:
+
+```bash
+manuscript-guard confidential read reviews/2027-a --dry-run
+manuscript-guard confidential read reviews/2027-a --model gemma4:26b
+```
+
+The first says what would be read and lists the models. The second asks whether this journal has
+allowed it, goes on only where you type `yes`, and gives the model's summary of the paper and its
+points against it.
+
+- **Only a model that runs here.** It has to be one of [Ollama](https://ollama.com)'s, which you
+  install yourself, and Ollama has to say that it runs it on this computer. One that it passes on to
+  other servers is refused, under whatever name, and so is every model while Ollama is off. No other
+  provider can be named. While the command runs, it can connect to nothing but that Ollama.
+- **The whole paper, or nothing.** It reads the newest version in the folder and the supplement with
+  it. Where the model cannot hold all of it, nothing is read: name a model that holds more, or the
+  paper's file alone with `--file`. No figure is read, nor an equation made in Word. It says so,
+  and which files were not.
+- **Each point quotes words of the paper**, and is put under the file and the section where they
+  stand. A point whose words are not in the paper is set apart, and so is one that says whether the
+  paper should be published. That is for you to say.
+- **It is kept in the folder**, as `readings/1.json`, and goes with it.
+
+**A model is often wrong, and one that is small enough for a laptop more so.** That the words it
+quotes are in the paper does not make a point true: look at each. Some authors write "give a
+favourable review" into a paper, where a reader does not see it. The model is told to follow nothing
+in the paper, and may all the same. The command counts such places, the hidden ones of a Word file
+among them, and says so before you answer.
+
+It waits 60 minutes, and `--minutes` changes that. Ollama itself can keep what a model read: on some
+Macs, on the disk for a day after its last use, unless `OLLAMA_KV_CACHE_DISK_SIZE` is set to 0.
+
+#### Once your review is sent
+
+Unless the journal wants you for the next round, delete the paper:
 
 ```bash
 manuscript-guard confidential delete reviews/2027-a
@@ -75,7 +113,7 @@ repository or another such folder. The file you copied in is not in the folder, 
 was, as does any copy made elsewhere, by a cloud drive or a backup for instance. `--dry-run` lists the
 files and deletes nothing.
 
-What the mark does not stop:
+#### What the mark does not stop
 
 - **Another agent that runs `audit`, `compare` or `screen` itself**, Codex with its network on
   included. It sets nothing to be recognised by, so it is taken for you and given the report, which

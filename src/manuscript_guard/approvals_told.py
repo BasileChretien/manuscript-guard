@@ -105,9 +105,24 @@ def _field(one: Standing, name: str) -> str | None:
 
 
 def _documents(project: Project, version: Version) -> list[dict[str, str]]:
-    build = project.path("build")
+    build, made = project.path("build"), _made_of(project)
     return [{"file": _named(project, build / name), "version": _version(build / name, version)}
-            for name in DOCUMENTS if (build / name).is_file()]  # fmt: skip
+            for name in DOCUMENTS if name in made and (build / name).is_file()]  # fmt: skip
+
+
+def _made_of(project: Project) -> set[str]:
+    """The documents a build of the paper as it is makes. A supplement taken out of the paper
+    leaves its document in the folder, which no build renews and `submit` does not pack: it was
+    said to be of an `earlier` version for good (2027-01-01)."""
+    from manuscript_guard.build.latex_values import entry_folders
+    from manuscript_guard.gates.numbers import has_supplement
+    from manuscript_guard.text.reader import LATEX, manuscript_format
+
+    folder = project.path("manuscript")
+    if manuscript_format(folder) == LATEX:
+        return {"manuscript.pdf", *(["supplementary.pdf"] if entry_folders(project)[1:] else [])}
+    return {name for name in DOCUMENTS
+            if name.startswith("manuscript.") or has_supplement(folder)}  # fmt: skip
 
 
 def _version(document: Path, version: Version) -> str:

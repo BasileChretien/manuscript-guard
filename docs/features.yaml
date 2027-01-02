@@ -1389,15 +1389,17 @@ features:
     title: Approvals and sign-offs
     says: >-
       Records an author's approval and a named person's sign-off, with who gave it and when;
-      an agent can give neither. An approval given on a co-author's checker page is recorded with
-      the page it came by. Says as data who has approved and what is left to sign, and
-      writes neither where what the person was shown has changed since.
+      an agent can give neither, and one author's never stands for another's. An approval given
+      on a co-author's checker page is recorded with the page it came by. Says as data who has
+      approved and what is left to sign, and writes neither where what the person was shown has
+      changed since.
     status: works
     commands: [approve, sign]
     tests:
       - tests/test_approve_sign_told.py
       - tests/test_approval_by_page.py
       - tests/test_corruption.py::test_an_approval_is_bound_to_the_manuscript_the_author_read
+      - tests/test_corruption.py::test_an_approval_of_one_author_does_not_stand_for_another_of_their_address
       - tests/test_corruption.py::test_an_attested_value_changed_is_said_of_the_document_and_of_each_approval
       - tests/test_corruption.py::test_a_warning_the_statistician_signed_is_said_with_their_name
       - tests/test_hooks.py
@@ -1425,7 +1427,8 @@ features:
       only once the paper passes the check at submission standards, and stops where the
       supplement cannot be built. Says when the paper has changed since the pack was made, and
       which part. Tells a program, as the desktop app, which files the pack holds, what is not
-      in it and why, and what a person has still to do before it is sent.
+      in it and why, and what a person has still to do before it is sent; and, without making
+      one, which pack is there and what became of it.
     status: works
     commands: [submit]
     hooks: [guard-submission]
@@ -1433,6 +1436,7 @@ features:
     tests:
       - tests/test_submission.py
       - tests/test_submit_json.py
+      - tests/test_submit_made.py
       - tests/test_confidential_json.py
       - tests/test_pack_stale.py
       - tests/test_latex_submit.py
@@ -1879,6 +1883,21 @@ features:
       sessions that start in the folder. An agent that is not recognised, and has not our hooks, is
       taken for a person when it runs `audit`. A copy made elsewhere has no mark, and stays when
       the folder is deleted.
+
+  - id: confidential-read
+    stage: others
+    title: One reading by a local model
+    says: >-
+      Where the journal allows it, has a model that Ollama runs on this computer read somebody
+      else's paper once, whole, and gives its points, each under the section where the words it
+      quotes stand. No other model is given the paper, and nothing else is connected to meanwhile.
+    status: works
+    commands: [confidential]
+    tests: [tests/test_confidential_read.py]
+    docs: docs/refereeing.md#one-reading-by-a-model-on-your-own-computer
+    limits: >-
+      A model is often wrong, and nothing here measures how often. That it runs on this computer is
+      Ollama's word. Some builds of Ollama keep the text on the disk for a day.
 
   - id: referee-report
     stage: others

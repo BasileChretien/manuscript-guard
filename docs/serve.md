@@ -171,7 +171,8 @@ yes. `keys` is true where it is done under a key of the person's, which `run` ca
 ([below](#a-key-for-one-job-keys)). `doctor`'s is not a yes to `says` but to a plan the person has
 seen: `agreed` takes that plan's fingerprint ([below](#asking-before-an-install-doctor)). So does
 `confidential`'s, of the list of what would be deleted
-([below](#deleting-somebody-elses-paper-confidential)).
+([below](#deleting-somebody-elses-paper-confidential)), or of what would be read by which model
+([below](#one-reading-of-somebody-elses-paper-confidential)).
 `manuscript_guard.serve.declared.applying` works this out in Python.
 
 - An effect listed may not happen. `lookup` sends nothing where every work was looked up
@@ -883,7 +884,8 @@ yes with the fingerprint of what they were shown.
    ([`approve.schema.json`](../src/manuscript_guard/contracts/schemas/approve.schema.json)). It says
    what `submit` says once it has made the pack. `documents` says of each built document which
    version it was made from: show an author one that is `current`, and build again where none is,
-   since `fingerprint` is of the paper's files and cannot tell that a page showed an old one. Show
+   since `fingerprint` is of the paper's files and cannot tell that a page showed an old one. One that
+   the paper no longer makes, as a supplement taken out of it, is not listed. Show
    `front` with it: the title page, who did what and the declarations, as `submit` prints them. An
    approval is of those too, and a document stays `current` where only the title has changed.
    `approve` with `{"as_": "<author>", "agreed": "<fingerprint>"}` then writes the approval.
@@ -901,7 +903,8 @@ yes with the fingerprint of what they were shown.
    say that nothing is left to sign without it.
 
 Give `as_` the person's `as`, which names them and nobody else; where it is null, authors.yaml does
-not tell them from another author, and they cannot approve or sign before it does. `note` is what
+not tell them from another author, and they cannot approve or sign before it does. An address that two
+authors give names neither, and each approval has a file of its own. `note` is what
 they say with it. Both are an `act` without `json`: only the person's own click starts them. They
 exit 2 with nothing written where what was shown has changed since: show it again and ask again. For
 `sign`, that is so too where somebody else signed meanwhile. Without `agreed` they write what stands
@@ -919,7 +922,8 @@ not have, so a front end asks the person itself:
    Nothing is deleted. Show the person every one of `files`, what they put there themselves too, with
    `bytes`, and say that it is for good. Say what is not reached: the file that was copied in, a copy
    made elsewhere, a cloud drive's own history, a backup, and where `repository` is not null, that
-   repository's commits.
+   repository's commits. Where `readings` is not empty, a model read the paper, and Ollama can keep
+   what it read: on some Macs, on the disk for a day after its last use.
 2. On their yes, run it with
    `{"verb": "delete", "folder": "<folder>", "agreed": "<fingerprint>", "json": true}`.
 
@@ -931,6 +935,38 @@ still marked: say which, and once it is closed begin again at 1, since the list 
 Where the only one is `"."`, all that was in the folder is gone, and the folder stays, empty and with
 no mark: a program is in it, or the person may not write in the folder above it. `why` says which, in
 the system's words. Before the second step a front end closes what it has open there itself.
+
+It is an `act`: only the person's own click starts it.
+
+## One reading of somebody else's paper: `confidential`
+
+A model that Ollama runs on this computer can read such a paper once
+([refereeing.md](refereeing.md#one-reading-by-a-model-on-your-own-computer)). The command asks at a
+terminal whether the journal allows it, so a front end asks that itself:
+
+1. Run `confidential` with `{"verb": "read", "folder": "<folder>", "dry_run": true, "json": true}`
+   ([`confidential-read.schema.json`](../src/manuscript_guard/contracts/schemas/confidential-read.schema.json)).
+   Nothing is read by a model. `models` are those of this computer's Ollama, and `why` is null for
+   each that can be used. Where none can, `silent` says why, or the list is empty. Choose none for the
+   person, and remember none.
+2. Run it again with `"model": "<name>"`. Show what would be read (`files`, `words`), what would not
+   (`not_read`, `notes`), and where `to_a_model` is above 0, that so many places in the paper tell a
+   model what to do. Say that Ollama can keep the text on the disk for a day, on some Macs. Then ask:
+   "Many journals forbid this, or want to be asked first, even for a model on your own computer. Has
+   this journal allowed it?"
+3. On their yes, run it with `{"verb": "read", "folder": "<folder>", "model": "<name>", "agreed":
+   "<fingerprint>", "json": true}`, and `minutes` where 60 is not enough. It may take all of them:
+   cancel the job where the person stops it, and nothing is kept.
+
+Exit 2 is that nothing was begun: the model does not run here, the paper is too long for it, or
+something changed since it was shown. Standard error says which, and the person is asked again. With
+exit 0 `reading` is the reading, which is kept at `kept` in the folder. With exit 1 `failed` says why
+there is none, in a word and in a sentence. Where the word is `not-kept`, the file could not be
+written, and `reading` has it all the same.
+
+Say beside the points that a model is often wrong. What is in `apart` is not for use, and `why` says
+why: show it apart or not at all. A front end that writes a report from the points marks each
+paragraph as the model's until the person has taken it over.
 
 It is an `act`: only the person's own click starts it.
 
@@ -1038,6 +1074,9 @@ the stage: the capabilities document gives all three.
 - `earlier_pack`: where this run made none, the folder of the pack an earlier run left. It is still
   there, and is not what was asked for. It is `null` too where the project could not be read, since
   nothing then says where its packs are.
+- `emptied`: whether this run took the earlier pack away and then made none, as where the title page
+  cannot be written. What is left in the folder is a part of a pack: say that the earlier one is gone.
+  Where a document of it is open in Word, `submit` stops before that (`held-open`).
 - `not_packed`: what a pack holds and this one does not, each with why. Something the project does
   not have, such as answers to reviewers before there are any, is not listed.
 - `before_sending`: all that is left for a person, and nothing here stopped the pack: an author who
@@ -1051,11 +1090,64 @@ the stage: the capabilities document gives all three.
   given to pack, since nothing says how its citations are written.
 - `findings`: what the checks found and what was found of the documents, the approvals and the
   co-authors' answers among them. What the checks found of the pack that this one replaced is left
-  out.
+  out, and so is a Word document of an earlier version that this run writes again. One it does not
+  write, as another program's in the build folder, still stops it.
 
 Once the paper changes, the pack is of an earlier version. `check` says so by the finding
 `pack-stale`, which names what changed: a warning at `submission`, and a note at an earlier stage or
-once a revision is opened, when the pack is the one the journal has.
+once a revision is opened, when the pack is the one the journal has. To show a pack without making
+one, ask for it with `made`.
+
+## What `submit --made` prints
+
+`submit` with `{"made": true, "json": true}` makes nothing. It says which pack is in the build folder
+now, whoever made it and when. A program that shows a pack asks this each time it shows it: its own
+last run cannot tell that the folder was deleted since, or the pack made again at a terminal without
+its checks. It exits 0 whatever is there, and its schema is
+[`submit-made.schema.json`](../src/manuscript_guard/contracts/schemas/submit-made.schema.json).
+
+```json
+{"schema": "manuscript-guard/submit-made/1", "tool_version": "0.2.584",
+ "folder": "/papers/a/build/submission", "state": "made",
+ "pack": {"made_on": "2027-01-04", "checked": true, "journal": "thorax",
+          "this_submission": true, "version": "earlier", "changed": ["the manuscript's text"],
+          "not_compared": [],
+          "files": [{"name": "manuscript.docx", "path": "/papers/a/build/submission/manuscript.docx",
+                     "kind": "manuscript", "since": "changed"},
+                    {"name": "MANIFEST.yaml", "path": "/papers/a/build/submission/MANIFEST.yaml",
+                     "kind": "manifest", "since": "as-made"}],
+          "again": {"says": "`manuscript-guard submit` makes it again", "values": {}}},
+ "unlisted": [], "findings": []}
+```
+
+- `state`: `none` where nothing is there; `part` where files are there and no list of them, since
+  `submit` takes the list away first and writes it last; `unread` where the list is not one that
+  `submit` writes. `pack` is `null` in all three, and there is nothing to send.
+- `checked`: whether the checks passed as it was made. **A pack is one to send only where it is
+  `true`.**
+- `version`: `current` where nothing of the paper has changed since, `earlier` where something has,
+  or where a document in the pack was built from an earlier version, as a supplement can be that lies
+  beside one that was given. `changed` names each. And `unknown` where something could not be
+  compared, which `not_compared` names, and nothing else has changed. Do not show `unknown` as
+  current. A document that was given to `submit` with no record of what it was built from is
+  `unknown`, and so is each pack made before the list said whether its document was given. A few
+  things a pack prints are not held to the paper, and a pack is `current` though they have changed:
+  see "What is said of a pack of an earlier version" in [Known gaps](design/known-gaps.md).
+- `this_submission`: false once a revision is opened after it. The pack is then the one the journal
+  has, and that the paper has changed since is as it should be.
+- `files`: what the pack was made with, and what became of each (`since`). A document saved in Word
+  once its citations are refreshed is `changed`, which is no fault, and one that another program holds
+  open may be `unreadable`. `kind` is `null` in a pack made before the list said it.
+- `unlisted`: files in the folder that no list names. Making a pack empties the folder: ask before
+  these go.
+- `again`: the values to give `submit` for a pack of the same kind, beside those the program chooses,
+  or `null` where `submit` alone would make another, as it would of a document that was given, and
+  `says` what to do first. In a pack made before the list said whether its document was given, only
+  the document's name can tell.
+- `findings`: what `check` finds of this pack at submission, `pack-stale` and `main-document-format`.
+
+It goes without the options that make a pack, and exits 2 with one. It writes nothing and sends
+nothing, and the submission guard lets an agent ask it while the paper fails its checks.
 
 ## What `covering-letter` prints
 

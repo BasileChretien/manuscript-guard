@@ -170,14 +170,19 @@ _INVOCATION_END = re.compile(r"[;&|\n]|" + _TOOL + r"[A-Za-z]", re.IGNORECASE)
 #: a way past a broader reading, through a line continued in one shell only, an expression
 #: PowerShell evaluates in an argument, and a quote PowerShell 5.1 hands on unescaped (#513).
 _ONLY_HELP = re.compile(r"(?:manuscript-guard|mguard)(?:\.exe)?(?: [a-z][a-z-]*)? (?:-h|--help)")
+#: And the look at the pack that is there, which makes none, read as narrowly.
+_ONLY_LOOKS = re.compile(r"(?:manuscript-guard|mguard)(?:\.exe)? submit --made(?: --json)?")
 
 
 def _submission_shaped(command: str) -> bool:
     """Whether the command looks like a submission (`SUBMISSION_MARKERS`) and is not exactly the
     tool asked for its help (`_ONLY_HELP`): `manuscript-guard submit --help` prints the options
-    of `submit` and exits, and it was refused while the submission check failed."""
+    of `submit` and exits, and it was refused while the submission check failed. Nor the tool asked
+    which pack is there (`_ONLY_LOOKS`)."""
     markers = hooks_base.SUBMISSION_MARKERS  # read here, so that a test may replace it
-    return _ONLY_HELP.fullmatch(command) is None and markers.search(command) is not None
+    if _ONLY_HELP.fullmatch(command) or _ONLY_LOOKS.fullmatch(command):
+        return False
+    return markers.search(command) is not None
 
 
 #: A `review` in quotes, `mguard "review"`, runs as one. Only a bare one makes the quotes around
@@ -435,7 +440,14 @@ def _approves(command: str) -> str | None:
             "a new one begin. Only the author can say so: run it yourself, once you have looked "
             "at the account's page."
         )
-    if _deletes_theirs(command):
+    theirs = _acts_on_theirs(command)
+    if theirs == "read":
+        said.append(
+            "`manuscript-guard confidential read` gives a paper a journal sent to a model on this "
+            "computer. Whether that journal allows it is the person's to say, and what it prints "
+            "is not for another model: run it yourself, at a terminal."
+        )
+    elif theirs:
         said.append(
             "`manuscript-guard confidential delete` deletes a paper a journal sent for good, with "
             "all that is kept beside it. Whether it is still needed is the person's to say, and "
@@ -845,36 +857,75 @@ _WORD_OR_END = re.compile(
     r"(?P<flow>[\d&*]?[<>]{1,3}&?[ \t]*[^\s\[\](),;&|<>]*)|[\n;&|]|@\(|[^\s\[\](),;&|<>]+"
 )
 _DELETE = re.compile(r"delete(?![\w-])")
+_READ = re.compile(r"read(?![\w-])")
 #: A word in which a shell or Python puts another.
 _FILLED_IN = re.compile(r"[^/]*(?:\$|\{|%\w|@[\w(])")
+#: What stands between quotes, one that is escaped passed over.
+_BETWEEN_QUOTES = re.compile(r"(?<!\\)([\"'])((?:\\.|(?!\1)[^\\\n])*)\1")
+_ENDS_A_WORD = re.compile(r"[\s;&|,()\[\]<>]")
+#: A command of `confidential`, or of a program in a variable.
+_HOLDS_ONE = re.compile(
+    r"(?:manuscript[-_]guard|mguard|\$)\S{0,99}[\s\"',\\]+confidential\b", re.IGNORECASE
+)
+#: More words than a command has.
+_MANY = 1 << 30
 
 
-def _deletes_theirs(command: str) -> bool:
-    """Whether this command may run `confidential delete`, whatever the folder: one that is named in
-    full is refused before this (`hooks_confidential`), and one in a variable is not seen. The first
-    word after `confidential` that is a verb tells: `start reviews/delete` deletes nothing. A word
-    that is filled in may be one where the verb stands, after the options, and nowhere else."""
+def _named_in_one_word(command: str) -> str:
+    """The command, each name in quotes as one word: `"Smith & Jones.docx"` ends no command. Where
+    the quotes hold a command of `confidential`, each name in that one."""
+    def one(found: re.Match) -> str:
+        held = (_named_in_one_word(found[2]) if _HOLDS_ONE.search(found[2])
+                else _ENDS_A_WORD.sub("_", found[2]))  # fmt: skip
+        return f"{found[1]}{held}{found[1]}"
+
+    return _BETWEEN_QUOTES.sub(one, command)
+
+
+def _acts_on_theirs(command: str) -> str | None:
+    """`_verb_of_theirs`, of the command with each name in quotes as one word, as a shell has it,
+    and as it is where that finds none."""
+    return _verb_of_theirs(_named_in_one_word(command)) or _verb_of_theirs(command)
+
+
+def _verb_of_theirs(command: str) -> str | None:
+    """`delete` or `read` where this command may run that verb of `confidential`, whatever the
+    folder: one that is named in full is refused before this (`hooks_confidential`), and one in a
+    variable is not seen. The first word after `confidential` that is a verb tells: `start
+    reviews/delete` deletes nothing. A word that is filled in may be one where the verb stands, at
+    once or after an option, and nowhere else; it is taken for `delete`, unless `read` comes after
+    it. `read` too counts there alone: a message may have the word. An option may take several
+    words, `--file` any number of them and another a name with spaces, so after one the verb may be
+    any word that follows."""
     for between in (" ", ""):  # a line that goes on, between two words or inside one
         text = _LISTED.sub(lambda found: f" $ confidential{'' if found[1] else ' $'}",
                            re.sub(r"[\\`]\r?\n", between, command))  # fmt: skip
         text = re.sub(r",\s*", " ", re.sub("[`'\"]", "", _QUOTED.sub(r"\2 .", text)))
         if not _NAMES_TOOL.search(text):
             continue
-        before, follows, within = "", False, 0  # the verb is within so many words
+        before, follows, within, filled = "", False, 0, False  # the verb is within so many words
         for found in _WORD_OR_END.finditer(text):
             word = found[0].replace("\\", "").casefold()
             if follows and found["flow"]:
                 continue
             if word in ("\n", ";", "&", "|") or follows and word in ("start", "add", "show"):
+                if filled:
+                    return "delete"
                 follows = False
-            elif follows and (_DELETE.match(word) or within > 0 and _FILLED_IN.match(word)):
-                return True
+            elif follows and _DELETE.match(word):
+                return "delete"
+            elif follows and within > 0 and _FILLED_IN.match(word):
+                filled = True
+            elif follows and within > 0 and _READ.match(word):
+                return "read"
             elif word == "confidential" and _RUN_BY.search(f"{before} "):
                 follows, within = True, 1
-            elif follows:  # an option may have a value, and then comes the verb
-                within = 2 if within > 0 and word.startswith("-") else within - 1
+            elif follows:
+                within = _MANY if within > 0 and word.startswith("-") else within - 1
             before = found[0]
-    return False
+        if filled:
+            return "delete"
+    return None
 
 
 #: `--post` as a word of the command, which `communicate publish` posts with.

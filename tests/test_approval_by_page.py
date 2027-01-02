@@ -342,11 +342,12 @@ def test_one_typed_on_the_same_day_stands(
 
 
 @pytest.mark.parametrize("earlier", [False, True])
-def test_two_authors_whose_approvals_have_one_file_are_kept_apart_in_one_import(
+def test_two_authors_of_one_address_each_have_their_approval_from_one_import(
     project: Path, capsys: pytest.CaptureFixture[str], earlier: bool
 ) -> None:
-    """With no ORCID iD and one e-mail address between them, the second is said to be not recorded,
-    as where the first is on record already, and neither takes the other's place (round 2)."""
+    """With no ORCID iD and one e-mail address between them, they had one file, and the second
+    approval was said to be not recorded (#1393). Each has a file of their own (#1394), and neither
+    takes the other's place."""
     path = project / "authors.yaml"
     listed = yaml.safe_load(path.read_text(encoding="utf-8"))
     for author in listed["authors"]:
@@ -358,12 +359,13 @@ def test_two_authors_whose_approvals_have_one_file_are_kept_apart_in_one_import(
     if earlier:
         edit(project)
         assert main(["checker", "build", str(project), "--for", "Blaise Sample"]) == 0
-    both = brought(project, capsys, approving(ada), approving(page_of(project, BLAISE)),
-                   status=int(earlier))  # fmt: skip
-    assert [one["became"] for one in both] == ["earlier" if earlier else "approves", "not-recorded"]
-    assert "is Ada Example's" in both[1]["why"]
-    (kept,) = (project / "approvals").iterdir()
-    assert yaml.safe_load(kept.read_text(encoding="utf-8"))["author"] == "Ada Example"
+    both = brought(project, capsys, approving(ada),
+                   approving(page_of(project, BLAISE), at="2027-01-01T11:00:00+09:00"))  # fmt: skip
+    assert [one["became"] for one in both] == ["earlier" if earlier else "approves", "approves"]
+    kept = {path.name: yaml.safe_load(path.read_text(encoding="utf-8"))["author"]
+            for path in (project / "approvals").iterdir()}  # fmt: skip
+    assert kept == {"office@invalid.example-ada-example.yaml": "Ada Example",
+                    "office@invalid.example-blaise-sample.yaml": "Blaise Sample"}  # fmt: skip
 
 
 def test_a_file_from_no_page_made_here_approves_nothing(
@@ -403,15 +405,32 @@ def test_a_file_that_holds_something_else_is_never_written_over(
 ) -> None:
     path = project / "approvals" / KEPT[ADA]
     path.parent.mkdir()
-    if held is None:  # Another author's, by a name in it.
+    if held is None:  # Of somebody else, by the name in it.
         held = yaml.safe_dump({
-            "schema": "manuscript-guard/approval/1", "author": "Blaise Sample",
-            "approved_on": "2026-12-01", "document_sha256": "0" * 64,
-            "orcid": "0000-0001-5109-3700"})  # fmt: skip
+            "schema": "manuscript-guard/approval/1", "author": "Somebody Else",
+            "approved_on": "2026-12-01", "document_sha256": "0" * 64})  # fmt: skip
     path.write_text(held, encoding="utf-8")
     (one,) = brought(project, capsys, approving(page_of(project)), status=1)
     assert one["became"] == "not-recorded" and f"approvals/{KEPT[ADA]}" in one["why"]
     assert path.read_text(encoding="utf-8") == held
+
+
+def test_an_approval_of_another_author_in_their_file_is_left_and_theirs_goes_beside_it(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An iD or an address that was another author's before names the file of their approval."""
+    path = project / "approvals" / KEPT[ADA]
+    path.parent.mkdir()
+    held = yaml.safe_dump({
+        "schema": "manuscript-guard/approval/1", "author": "Blaise Sample",
+        "approved_on": "2026-12-01", "document_sha256": "0" * 64,
+        "orcid": "0000-0001-5109-3700"})  # fmt: skip
+    path.write_text(held, encoding="utf-8")
+    (one,) = brought(project, capsys, approving(page_of(project)))
+    assert one["became"] == "approves"
+    assert path.read_text(encoding="utf-8") == held
+    beside = path.with_name(f"{path.stem}-ada-example.yaml")
+    assert yaml.safe_load(beside.read_text(encoding="utf-8"))["author"] == "Ada Example"
 
 
 def test_an_approval_that_could_not_be_written_is_said_and_not_taken_as_held(

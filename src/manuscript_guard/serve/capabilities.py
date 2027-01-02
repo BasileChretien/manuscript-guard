@@ -39,7 +39,8 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
     "checker": ("checker-build", "checker-import", "checker-status"),
     "communicate": (), "compare": ("compare",),
-    "confidential": ("confidential", "confidential-deletion"),
+    "confidential": ("confidential", "confidential-deletion", "confidential-read",
+                     "confidential-reading"),
     "covering-letter": ("covering-letter", "check"),
     "doctor": ("doctor",), "impact": (), "import": ("import",),
     "journal": ("journal-rules", "journal-sending"), "next": ("next",),
@@ -50,7 +51,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
                "review-sending", "review-answer", "review-panel", "review-suggestions"),
     "reworded": (), "screen": (), "search": (),
     "setup": ("setup-questions", "setup-applied"), "sign": ("sign", "check"),
-    "submit": ("submit", "build", "check"), "trace": (),
+    "submit": ("submit", "build", "check", "submit-made"), "trace": (),
 }  # fmt: skip
 
 _PACKAGE = Path(__file__).resolve().parent.parent

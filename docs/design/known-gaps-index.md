@@ -825,6 +825,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - OSF gives a private project no DOI, and is staged once.
 - A Zenodo draft staged again keeps a file the new bundle no longer has.
 - The hooks read commands and edits, not every way of running them.
+- `2>&1` or `&>` before an option hides it from the guards that are patterns.
 - A terminal can be stood in for.
 - A release published with an answer not taken is not held to its DOI.
 - A patch that renames a key above an unchanged `doi:` line is not put to the person.

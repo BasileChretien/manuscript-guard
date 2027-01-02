@@ -124,6 +124,17 @@ guarantee, and the one most likely to be switched off), superseding only across 
 revision round (which left copy-edits before the first submission at the same dead end), and
 no change.
 
+**One file is the panel of a round.** It is `panel-<n>.yaml`, with n from 1 and no zero before it,
+so that the number leads to the file (`gates/panel_names.py`). The check used to take any name that
+held a number: `panel-01.yaml` beside `panel-1.yaml` was round 1 twice, and `panel--1.yaml` round -1.
+What goes from the number to the file read `panel-1.yaml` alone, so with the authors' panel in
+`panel-01.yaml` a run asked the engine's own reviewers in place of theirs. Any other name is now no
+round, and is said with the name to give the file (`panel-misnamed`; `design-panel-misnamed` of the
+plan's). One that gives a number is a failure at submission, because what it lists and what was
+found in its round are then held to nothing. One that gives none (`panel-1-copy.yaml`) was never
+read and may be a copy, so it stays a warning. Where the file may hold the panel of the round that a
+run is for, the run sends nothing, and `review --panel` stops with it.
+
 **A remit can be read by several readers.** One reviewer had one record a round, so a remit
 could be read once. A panel read by models from several providers has several readings of
 each remit, and a co-author may read a remit a model also read. Each reading is a record of

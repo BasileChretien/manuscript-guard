@@ -360,8 +360,9 @@ COMMANDS: dict[str, Declared] = {
     ),  # fmt: skip
     "checker": _row(
         "name every leave_out to title check agreed json",
-        Effect(ACT, "Records a co-author's answers under their name. Which file is taken as a "
-               "person's word is the author's decision.", (_is("verb", "import"),), _DRY),
+        Effect(ACT, "Records a co-author's answers under their name, and their approval of the "
+               "paper where the file holds one. Which file is taken as a person's word is the "
+               "author's decision.", (_is("verb", "import"),), _DRY),
         path=FOLDER, output=f"{WRITE} {FOLDER}", answers=READ, items=READ,
     ),  # fmt: skip
     "import": _row(

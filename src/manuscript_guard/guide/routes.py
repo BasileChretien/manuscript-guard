@@ -265,7 +265,7 @@ ROUTES: dict[str, Route] = {
     **_all("reporting-checklist", ("checklist",), "checklist-", "guideline-",
            "reporting-guideline-for-design"),
     # -- the panel, the co-authors and the journal's reviewers -----------------------------
-    **_all("review-panel", ("review",), "no-review", "review-", "reading-",
+    **_all("review-panel", ("review",), "no-review", "panel-misnamed", "review-", "reading-",
            "open-major-finding", "rounds-outstanding", "round-", "duplicate-reader",
            "duplicate-reading", "duplicate-reviewer", "figures-not-seen",
            "provider-not-authorised", "finding-unanchored"),

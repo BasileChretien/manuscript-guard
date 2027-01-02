@@ -736,7 +736,8 @@ def file_by_hand(root: Path, reviewer: str = "fresh-reader", *flags: str) -> Pat
     assert main(["review", str(root), "--record", reviewer, "--round", "3",
                  "--remit", "the manuscript as it stands",
                  "--verdict", "major-revision", *flags]) == 0  # fmt: skip
-    path = next((root / "review" / "round-3").glob(f"{reviewer}*.yaml"))
+    rounds = root / "review" / ("design" if "--design" in flags else "")
+    path = next((rounds / "round-3").glob(f"{reviewer}*.yaml"))
     text = path.read_text(encoding="utf-8")
     path.write_bytes(text.replace("findings: []\n", "findings:\n" + THE_MAJOR).encode("utf-8"))
     return path
@@ -825,6 +826,69 @@ def test_a_reading_that_cannot_take_a_line_at_its_end_is_not_sealed(project: Pat
     before = path.read_bytes()
     assert seal(project) == 2
     assert path.read_bytes() == before
+
+
+def test_a_reading_that_is_no_yaml_is_said_by_its_place_and_not_sealed(
+    project: Path, capsys
+) -> None:
+    """In one line, as the command says everything else: the parser's own message ran over four,
+    with the reader's sentence, a caret under it and `<unicode string>` for the file."""
+    path = file_by_hand(project)
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "No case definition.", "No case definition: say which."), "utf-8")  # fmt: skip
+    before = path.read_bytes()
+    line = 1 + before[: before.index(b"No case definition")].count(b"\n")
+    capsys.readouterr()
+    assert seal(project) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and path.read_bytes() == before
+    assert err.count("\n") == 1 and "No case definition" not in err
+    assert f"fresh-reader.yaml cannot be read as YAML: line {line}, column " in err
+    assert "is not sealed" in err and "goes in quotes" in err
+
+
+#: A key given twice, in the places of a record that have keys, and how it is typed.
+TWICE = {
+    "the-record": ("findings:\n", "verdict: pass\nfindings:\n", "verdict"),
+    "a-finding": ("  finding: No case definition.\n",
+                  "  finding: No case definition.\n  finding: No denominator.\n", "finding"),
+    "a-finding-in-quotes": ("  finding: No case definition.\n",
+                            "  finding: No case definition.\n  'finding': No denominator.\n",
+                            "finding"),
+    "a-finding-in-braces": ("findings:\n",
+                            "findings:\n- {id: f0, severity: minor, finding: a, finding: b}\n",
+                            "finding"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("where", TWICE)
+@pytest.mark.parametrize("design", [False, True], ids=["paper", "plan"])
+def test_a_reading_with_one_key_twice_is_not_sealed(
+    project: Path, capsys, where: str, design: bool
+) -> None:
+    """YAML keeps the last, so the reader's first words were lost to the seal and to the check,
+    and nothing said so (#1367)."""
+    path = file_by_hand(project, "fresh-reader", *(["--design"] if design else []))
+    old, new, key = TWICE[where]
+    text = path.read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+    before = path.read_bytes()
+    capsys.readouterr()
+    assert seal(project, "fresh-reader", *(["--design"] if design else [])) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and path.read_bytes() == before
+    assert f"`{key}` is written twice" in err and "is not sealed" in err
+    path.write_text(text, encoding="utf-8", newline="\n")
+    assert seal(project, "fresh-reader", *(["--design"] if design else [])) == 0
+
+
+def test_a_value_taken_from_another_finding_is_no_key_written_twice(project: Path) -> None:
+    """A merge key gives what the finding itself then says otherwise."""
+    path = file_by_hand(project)
+    path.write_text(path.read_text(encoding="utf-8").replace("- id: h1\n", "- &first\n  id: h1\n")
+                    + "- <<: *first\n  id: h2\n  finding: No denominator.\n", "utf-8")  # fmt: skip
+    assert seal(project) == 0
 
 
 #: Every flag `review --seal` does not take, with what it is given: it takes `--round`,

@@ -323,11 +323,11 @@ def test_words_sent_back_as_they_were_shown_are_no_change(typed: Path, capsys) -
     ("--reviewer", "statistics", "--role", "X"),
 ], ids=["the-round-after", "its-own", "a-change"])  # fmt: skip
 def test_a_panel_under_a_name_no_run_reads_is_said(typed: Path, capsys, options) -> None:
-    """The check takes `panel-01.yaml` for round 1, and a run looks for `panel-1.yaml`: a second
-    panel was written beside it, and the round after ended in an error of the tool's."""
+    """Nothing reads `panel-01.yaml`: a second panel was written beside it, and the round after
+    ended in an error of the tool's."""
     (typed / ONE).rename(typed / "review" / "panel-01.yaml")
     why = refused(typed, capsys, "--panel", *options)
-    assert "panel-01.yaml is the panel of round 1" in why and "name it panel-1.yaml" in why
+    assert "panel-01.yaml is not read" in why and "name it panel-1.yaml" in why
 
 
 def test_a_reviewer_is_taken_out_with_no_line_of_another(typed: Path) -> None:

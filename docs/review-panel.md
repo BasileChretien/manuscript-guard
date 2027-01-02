@@ -151,7 +151,8 @@ its verdict, summary, rejection tests and findings, and a finding made minor, re
 deleted afterwards is `reading-altered`, which fails a submission. The answers are not in
 the seal. A model's reading is sealed when it is filed; one written by hand is sealed
 once its findings are in, with `manuscript-guard review --seal <reviewer> --round <n>`
-(and `--reading <who>` for a named reading).
+(and `--reading <who>` for a named reading). A record that is not YAML is not sealed, nor one with
+a key written twice in one place, of which YAML would keep the last alone: the line is named.
 
 **A person's reading can be filed whole**, with `manuscript-guard review --finished FILE`: it
 writes the record those two commands would have written, sealed. FILE is JSON or YAML:
@@ -314,6 +315,10 @@ manuscript-guard review --panel --reviewer ethics --remit "Whether consent is sa
   --why "The data are of patients."
 manuscript-guard review --panel --reviewer adversarial --remove
 ```
+
+A panel you write yourself goes in `review/panel-<n>.yaml`, `panel-1.yaml` for the first round. A
+file of another name, `panel-01.yaml` for one, is no round: `check` says so, with the name to give
+it, and a run sends nothing in its place.
 
 A first round starts from the engine's own four reviewers, who assume no field. A second starts
 from three others of its own, or with `--from before` from the reviewers of the first, and any

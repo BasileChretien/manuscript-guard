@@ -36,6 +36,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
+from manuscript_guard.gates.panel_names import misnamed_in, panels_in
 from manuscript_guard.said import anded, in_turn, ours, say
 from manuscript_guard.text.reader import manuscript_files
 
@@ -329,17 +330,8 @@ def files_beside(directory: Path, reviewer: str) -> dict[str, list[Path]]:
 
 
 def panels(project: Project) -> list[tuple[int, Path]]:
-    root = review_root(project)
-    if not root.exists():
-        return []
-    found = []
-    for path in sorted(root.glob("panel-*.yaml")):
-        try:
-            number = int(path.stem.split("-", 1)[1])
-        except (IndexError, ValueError):
-            continue
-        found.append((number, path))
-    return sorted(found)
+    """The rounds of the review, each with the file of its panel."""
+    return panels_in(review_root(project))
 
 
 @dataclass(frozen=True)
@@ -801,9 +793,15 @@ def read_review(project: Project, *, submission: bool = False) -> ReviewRead:
     found = panels(project)
     required = rounds_required(project)
     comments = check_comments(project, submission=submission)
+    other_names = Report(tuple(
+        Finding(gate=GATE, code="panel-misnamed", message=one.message, path=one.path, hint=one.hint,
+                # One that gives no number was never read, and may be a copy.
+                severity=WARN if one.number is None else severity)
+        for one in misnamed_in(review_root(project))
+    ))  # fmt: skip
 
     if not found:
-        nobody = Report(
+        nobody = other_names.merge(Report(
             (
                 Finding(
                     gate=GATE,
@@ -817,7 +815,7 @@ def read_review(project: Project, *, submission: bool = False) -> ReviewRead:
                     "see the panel schema; `manuscript-guard review` shows where the review stands",
                 ),
             )
-        )
+        ))  # fmt: skip
         return ReviewRead((), required, 0, nobody, (), comments, {"review_rounds": 0})
 
     current = manuscript_digest(project)
@@ -865,7 +863,7 @@ def read_review(project: Project, *, submission: bool = False) -> ReviewRead:
     complete_rounds = 0
     readings = anchored = unanchored = 0
     open_major: list[Open] = []
-    # In their order, not by number: `panel-3.yaml` and `panel-03.yaml` are both round 3.
+    # In their order: `checked` has no place for a panel that could not be read.
     left = iter(checked)
     for at, one in enumerate(read):
         if one.panel is None:
@@ -883,7 +881,7 @@ def read_review(project: Project, *, submission: bool = False) -> ReviewRead:
         anchored += round_.anchored
         unanchored += round_.unanchored
 
-    report = Report()
+    report = other_names
     if complete_rounds < required:
         report = report.with_findings(
             Finding(

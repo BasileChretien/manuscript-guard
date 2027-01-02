@@ -37,6 +37,7 @@ from manuscript_guard.contracts._schema import ContractError, read_structured, v
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.emit import FEASIBILITY, QUALITY
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
+from manuscript_guard.gates.panel_names import misnamed_in, panels_in
 from manuscript_guard.gates.review import (
     _answered,
     _check_seal,
@@ -70,13 +71,7 @@ def design_record_path(
 
 
 def design_panels(project: Project) -> list[tuple[int, Path]]:
-    root = design_root(project)
-    found = []
-    for path in sorted(root.glob("panel-*.yaml")) if root.is_dir() else []:
-        number = path.stem.split("-", 1)[1]
-        if number.isascii() and number.isdigit():
-            found.append((int(number), path))
-    return sorted(found)
+    return panels_in(design_root(project))
 
 
 def plan_digest(project: Project, *, checks: bool = True, plan: bytes | None = None) -> str:
@@ -126,13 +121,18 @@ def check_design_rounds(project: Project, *, submission: bool = False) -> Report
     """Each design round's readings against the plan as it stands, and their major
     findings answered; and the files in a round's folder that no panel asks for."""
     found = design_panels(project)
+    severity = FAIL if submission else WARN
+    other_names = Report(tuple(
+        _finding("design-panel-misnamed", one.message, one.path, hint=one.hint,
+                 severity=WARN if one.number is None else severity)
+        for one in misnamed_in(design_root(project))
+    ))  # fmt: skip
     if not found:
         # Nothing, counts included: a project with no design round reads as it did before.
         # A round folder with no panel is said, and counts nothing.
-        return _unasked(project, {})
-    severity = FAIL if submission else WARN
+        return other_names.merge(_unasked(project, {}))
     current = plan_digests(project)
-    report = Report()
+    report = other_names
     open_major = 0
     readings: list[tuple[int, _Read]] = []
     listed: dict[int, list[str]] = {}

@@ -439,8 +439,9 @@
       "additionalProperties": false,
       "properties": {
         "round": {
-          "description": "As the panel's file names it: `panel-3.yaml` and `panel-03.yaml` are two rounds of number 3, so tell rounds apart by `file`.",
-          "type": "integer"
+          "description": "As the panel's file names it, `panel-<n>.yaml`. No two rounds have one number. A file of another name, `panel-03.yaml` or `panel-0.yaml`, is no round: the document's own `findings` say so.",
+          "type": "integer",
+          "minimum": 1
         },
         "file": {
           "description": "The panel's file, from the project's folder.",

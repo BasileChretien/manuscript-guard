@@ -55,6 +55,7 @@ from manuscript_guard.gates.design_review import (
     design_panels,
     design_record_path,
 )
+from manuscript_guard.gates.panel_names import panel_elsewhere
 from manuscript_guard.gates.review import (
     files_beside,
     panel_path,
@@ -157,15 +158,12 @@ def composed(
     what it would start from, which is `start` where that is given. Nothing is written."""
     number = next_round(project, design=design) if number is None else number
     path = (design_panel_path if design else panel_path)(project, number)
-    rounds = (design_panels if design else panels)(project)
-    earlier = [one for one, _path in rounds if one < number]
-    for one, held in rounds:
-        # `panel-01.yaml` is round 1 to the check, and a run asks nobody by it.
-        name = f"panel-{one}.yaml"
-        if one in (number, number - 1) and not held.with_name(name).exists():
-            raise PointRefusedError(say(
-                "{file} is the panel of round {round} under a name that a run does not read; name "
-                "it {panel} first", file=held.name, round=one, panel=name))  # fmt: skip
+    earlier = [one for one, _path in (design_panels if design else panels)(project)
+               if one < number]  # fmt: skip
+    elsewhere = panel_elsewhere(path.parent, number, number - 1)
+    if elsewhere:
+        raise PointRefusedError(say("{message}; {hint}", message=ours(elsewhere.message),
+                                    hint=ours(elsewhere.hint)))  # fmt: skip
     if path.exists():
         if start is not None:
             raise PointRefusedError(say(

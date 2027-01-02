@@ -433,6 +433,57 @@ _TYPOGRAPHIC_QUOTES = "".join(chr(c) for c in (0x2018, 0x2019, 0x201A, 0x201B, 0
 _RUNS_ITS_OWN = ("$(", "<(", ">(", "`")
 
 
+#: What is no word of a command, by the shell's escape, a backslash or PowerShell's backtick. Text
+#: in quotes and an escaped character are read past; then a comment; then where output goes or
+#: input comes from, with its file. A `#` opens a comment only where a word would begin: not in
+#: `a#b`, in an address, in `$#` or after an escape. `<# … #>` is PowerShell's. `<(` and `>(` run a
+#: command, and are left.
+_NO_WORDS = {
+    posix: re.compile(
+        rf"""(?P<kept>'[^']*'|"(?:{escape}.|[^"{escape}])*"|{escape}.)"""
+        r"|<#(?:[^#]|#(?!>))*(?:#>)?|(?<![^\s;&|()])#[^\r\n]*"
+        r"|(?:(?<![^\s;&|()])[\d*]+|&)?[<>]+(?!\()&?[ \t]*"
+        r"""(?:'[^']*'|"[^"]*"|[^\s;&|()<>"'])*""", re.DOTALL)
+    for posix, escape in ((True, r"\\"), (False, "`"))
+}  # fmt: skip
+
+Readings = list[tuple[list[list[str]], bool]]
+
+
+def _joined(command: str) -> list[str]:
+    """The command with each line that bash or PowerShell continues joined to the next, read both
+    ways: the break as a space, and as nothing, which is how a shell reads one inside a word
+    (`--sta\\` then `ge`). A lone carriage return ends a line, and so an invocation, as a line feed
+    does."""
+    return [re.sub(r"\r(?!\n)", "\n", re.sub(r"[\\`]\r?\n", between, command))
+            for between in (" ", "")]  # fmt: skip
+
+
+def _readings(command: str) -> tuple[Readings, Readings]:
+    """What each shell makes of the command: as it is written, and as `_bare_reading` has it. A
+    guard takes the stricter of its two answers, so that the second can show what the first hides,
+    and takes back nothing the first says."""
+    return [_command_words(text, posix=posix) for posix in _NO_WORDS
+            for text in dict.fromkeys(_joined(command))], _bare_reading(command)  # fmt: skip
+
+
+def _bare_reading(command: str) -> Readings:
+    """What each shell makes of the command without its comments and its redirections. An
+    apostrophe in each of two comments makes one quoted word of all that stands between them, and
+    `deposit>out.txt` is no subcommand."""
+    texts = {posix: no_words.sub(lambda found: found["kept"] or " ", command)
+             for posix, no_words in _NO_WORDS.items()}  # fmt: skip
+    return [_command_words(text, posix=posix) for posix, without in texts.items()
+            for text in dict.fromkeys(_joined(without))]  # fmt: skip
+
+
+def _stricter(command: str, judge) -> tuple[str | None, str | None]:
+    """Why the command is refused, and why it is put to the person, by either of its readings."""
+    said = [judge(readings) for readings in _readings(command)]
+    return (next((refused for refused, _ in said if refused), None),
+            next((asked for _, asked in said if asked), None))  # fmt: skip
+
+
 def _command_words(command: str, *, posix: bool) -> tuple[list[list[str]], bool]:
     """The command as its invocations, each a list of words, read as a shell reads quotes; and
     whether it read cleanly. A `;`, `&`, `|` or line end outside quotes ends an invocation, and

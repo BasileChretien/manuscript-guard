@@ -9,6 +9,7 @@ each version (`comparing.commands`).
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from pathlib import Path
@@ -20,6 +21,7 @@ from manuscript_guard.comparing import differences, letters
 from manuscript_guard.comparing.commands import left_out_said
 from manuscript_guard.comparing.report import compare, render
 from manuscript_guard.comparing.versions import latex_text, read_for_a_model, read_version
+from manuscript_guard.text.latex.defined import Commands
 
 
 def tex(text: str) -> str:
@@ -366,6 +368,44 @@ def test_a_model_is_given_the_command_s_name_where_it_prints(tmp_path: Path) -> 
     assert read.notes == (tex(
         "its text leaves out what 2 commands of the authors' own print, and gives their names: "
         "!total ('412') and !ci ('(95% CI #1 to #2)')"),)  # fmt: skip
+
+
+def test_one_that_another_uses_no_longer_is_not_said_to_have_changed(tmp_path: Path) -> None:
+    """!n is as it was: it is !total that changed, and uses it in one version alone."""
+    with_it, without = "!newcommand{!total}{!fancy{!n}}", "!newcommand{!total}{!fancy{5}}"
+    for old, new in ((with_it, without), (without, with_it)):
+        one, two = both(tmp_path, *((f"!newcommand{{!n}}{{412}}{each}", COUNTED)
+                                    for each in (old, new)))  # fmt: skip
+        (fact,) = differences.commands(one, two)
+        assert fact.message.startswith(tex("!total is defined as "))
+
+
+def test_very_many_commands_are_set_side_by_side_in_a_moment(tmp_path: Path) -> None:
+    """Each of 400 uses the one before it, and the text uses each: what is under one is looked
+    through once, and a sentence names the first of them."""
+    names = ["zq" + "".join(chr(97 + int(digit)) for digit in f"{at:03}") for at in range(400)]
+    chain = "".join(f"!newcommand{{!{name}}}{{!{before}{{}} a}}"
+                    for before, name in itertools.pairwise(names))  # fmt: skip
+    body = " ".join(f"We had !{name}{{}} there." for name in names)
+    old, new = both(tmp_path, *((f"!newcommand{{!{names[0]}}}{{{each}}}{chain}", body)
+                                for each in (1, 2)))  # fmt: skip
+    looked_through = []
+    each_within = Commands.within
+
+    def within(self: Commands, name: str) -> tuple[str, ...]:
+        looked_through.append(name)
+        return each_within(self, name)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Commands, "within", within)
+        (section, _same) = differences.sections(old, new)
+        facts = differences.commands(old, new)
+    assert section.message.count("!".replace("!", chr(92))) == 12
+    assert section.message.endswith("and 388 more stand for in it is not the same")
+    assert facts[0].message == tex(f"!{names[0]} prints '1' in v1 and '2' in v2")
+    # Once in each version to know who uses whom, for the sections and for the facts, and once
+    # more in each to name them: a few times each, and never once for each that stands over it.
+    assert len(looked_through) <= 6 * len(names)
 
 
 def test_many_commands_are_counted_and_the_first_named(tmp_path: Path) -> None:

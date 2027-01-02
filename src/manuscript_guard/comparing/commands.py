@@ -24,7 +24,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from manuscript_guard.said import anded, ored, say
+from manuscript_guard.said import ored, say
 from manuscript_guard.text.latex.defined import ACCENTS, Commands
 
 if TYPE_CHECKING:
@@ -190,18 +190,16 @@ def left_out(texts: Iterable[str], commands: Commands) -> tuple[str, ...]:
 def left_out_said(names: Sequence[str], commands: Commands, *, given: bool = False) -> str:
     """What is said of a version whose text leaves out one command or more; `given` where the
     text has their names in their places."""
-    each = [_with_what_it_prints(name, commands) for name in names[:_NAMED]]
-    if more := len(names) - len(each):
-        each.append(say("{count} more", count=more))
+    each = _first([_with_what_it_prints(name, commands) for name in names[:_NAMED]], len(names))
     if given:
         return say("its text leaves out what {count} commands of the authors' own print, and gives "
                    "their names: {commands}" if len(names) > 1 else
                    "its text leaves out what {count} command of the authors' own prints, and gives "
-                   "its name: {commands}", count=len(names), commands=_listed(each))  # fmt: skip
+                   "its name: {commands}", count=len(names), commands=each)  # fmt: skip
     return say("its text leaves out what {count} commands of the authors' own print: {commands}"
                if len(names) > 1 else
                "its text leaves out what {count} command of the authors' own prints: {commands}",
-               count=len(names), commands=_listed(each))  # fmt: skip
+               count=len(names), commands=each)  # fmt: skip
 
 
 def _with_what_it_prints(name: str, commands: Commands) -> str:
@@ -227,11 +225,17 @@ def _quoted(text: str, length: int) -> str:
     return f"'{text if len(text) <= length else cut(text, length - 3) + '...'}'"
 
 
-def _listed(parts: Sequence[str]) -> str:
-    """"a", "a and b", "a, b and c"."""
-    if len(parts) < 2:
-        return parts[0] if parts else ""
-    return say("{parts} and {last}", parts=list(parts[:-1]), last=parts[-1])
+def _first(parts: Sequence[str], of: int) -> str:
+    """"a", "a and b", "a, b and c": the parts given, and how many more there are `of` them."""
+    each = [*parts, *([say("{count} more", count=of - len(parts))] if of > len(parts) else [])]
+    if len(each) < 2:
+        return each[0] if each else ""
+    return say("{parts} and {last}", parts=each[:-1], last=each[-1])
+
+
+def _names_said(names: Sequence[str]) -> str:
+    """Commands by their names, the first of them where they are many."""
+    return _first([f"\\{name}" for name in names[:_NAMED]], len(names)) or say("none")
 
 
 # ---------------------------------------------------------------------- two versions of one
@@ -255,6 +259,31 @@ class Both:
         self.old, self.new = old, new
         self.counted = frozenset(name for name in (*old, *new)
                                  if _counts(name, old) or _counts(name, new))  # fmt: skip
+        #: Those defined otherwise, and with them those that use one, straight or through another.
+        self._redefined = frozenset(name for name in (*old, *new)
+                                    if _is(name, old) != _is(name, new))  # fmt: skip
+        self._otherwise = self._reached_from(self._redefined)
+
+    def _within(self, name: str) -> tuple[str, ...]:
+        """The paper's own commands that one uses, in the versions where what it prints is not
+        known: what it prints holds what each of them does."""
+        return tuple(dict.fromkeys(
+            used for each in (self.new, self.old) if name in each and each.prints(name) is None
+            for used in each.within(name)))  # fmt: skip
+
+    def _reached_from(self, names: frozenset[str]) -> frozenset[str]:
+        """The names, and each command that uses one of them, straight or through another."""
+        users: dict[str, list[str]] = {}
+        for name in dict.fromkeys((*self.old, *self.new)):
+            for used in self._within(name):
+                users.setdefault(used, []).append(name)
+        found, left = set(names), list(names)
+        while left:
+            for user in users.get(left.pop(), ()):
+                if user not in found:
+                    found.add(user)
+                    left.append(user)
+        return frozenset(found)
 
     def written(self, text: str) -> str:
         """A marked text with each command counted by its name, where it stands."""
@@ -296,13 +325,13 @@ class Both:
     def stands_otherwise(self, text: str) -> list[str]:
         """What is said of a marked text whose commands do not stand for the same in both
         versions: one reason that names them, or none."""
-        names = [f"\\{name}" for name in dict.fromkeys(used(text))
-                 if name in self.counted and _meaning(name, self.old) != _meaning(name, self.new)]
+        names = [name for name in dict.fromkeys(used(text))
+                 if name in self.counted and name in self._otherwise]
         if not names:
             return []
         return [say("what {commands} stands for in it is not the same" if len(names) == 1 else
                     "what {commands} stand for in it is not the same",
-                    commands=anded(names))]  # fmt: skip
+                    commands=_names_said(names))]  # fmt: skip
 
     def _other_commands(self, was: str, now: str) -> str:
         """How the commands of two texts differ: those one has and the other has not, or else
@@ -311,31 +340,29 @@ class Both:
         gone, come = stood - stand, stand - stood
         if not gone and not come:
             return say("the commands of the authors' own in it stand in other places")
-
-        def each(names: Counter) -> str:
-            return anded([f"\\{name}" for name in names]) if names else say("none")
-
         return say("not the same commands of the authors' own: {was} in v1, {now} in v2",
-                   was=each(gone), now=each(come))  # fmt: skip
+                   was=_names_said([*gone]), now=_names_said([*come]))  # fmt: skip
 
     def changed(self, was: Iterable[str], now: Iterable[str]) -> list[Changed]:
         """Each command that both lists of marked texts use and that stands for something else in
         v2, or that uses one that does, each said once."""
         stood = {name for text in was for name in used(text)}
-        found: dict[str, Changed] = {}
+        found, seen = [], set()
         for name in dict.fromkeys(name for text in now for name in used(text)):
-            if name not in self.counted or name not in stood:
-                continue
-            before, after = _meaning(name, self.old), _meaning(name, self.new)
-            for one in dict.fromkeys((*after, *before)):
-                if before.get(one) == after.get(one) or one in found:
+            left = [name] if name in self.counted and name in stood else []
+            while left:
+                one = left.pop(0)
+                if one in seen or one not in self._otherwise:
                     continue
-                command = f"\\{one}" if one == name else say(
-                    "{command}, which {user} uses,", command=f"\\{one}",
-                    user=f"\\{name}")  # fmt: skip
-                said = _differs(command, _is(one, self.old), _is(one, self.new))
-                found[one] = Changed(one, said, one in self.new)
-        return list(found.values())
+                seen.add(one)
+                left += self._within(one)
+                if one in self._redefined:
+                    command = f"\\{one}" if one == name else say(
+                        "{command}, which {user} uses,", command=f"\\{one}",
+                        user=f"\\{name}")  # fmt: skip
+                    said = _differs(command, _is(one, self.old), _is(one, self.new))
+                    found.append(Changed(one, said, one in self.new))
+        return found
 
 
 def _with_formulas(text: str) -> str:
@@ -361,19 +388,6 @@ def _is(name: str, commands: Commands) -> _Is | None:
     if prints is not None:
         return True, (prints,), (prints,)
     return False, commands.bodies(name), commands.typed(name)
-
-
-def _meaning(name: str, commands: Commands) -> dict[str, _Is | None]:
-    """What a command stands for, with the same of each of the paper's own that it uses where what
-    it prints is not known."""
-    found: dict[str, _Is | None] = {}
-    left = [name]
-    while left:
-        one = left.pop(0)
-        if one not in found:
-            found[one] = _is(one, commands)
-            left += () if commands.prints(one) is not None else commands.within(one)
-    return found
 
 
 def _differs(command: str, was: _Is | None, now: _Is | None) -> str:

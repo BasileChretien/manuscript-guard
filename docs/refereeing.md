@@ -467,9 +467,9 @@ runs it too, with every option below, under "Compare a revision": [audit-page.md
   stand for the same in both, where it is defined: "\total prints '412' in v1 and '421' in v2",
   for `\newcommand{\total}{412}`. Where what it prints is not certain, the report gives the
   definition as it is typed. The text that is compared leaves out what such a command prints, and
-  "Versions" names each one it leaves out. So a section, a table or a caption that reads the same
-  is not said to be the same where one of its commands is not, nor is a section where a displayed
-  formula changed.
+  "Versions" names those it leaves out, twelve of them where there are more, and says how many
+  more. So a section, a table or a caption that reads the same is not said to be the same where one
+  of its commands is not, nor is a section where a displayed formula changed.
 - **Numbers, citations and bindings** of the prose, gone, new or changed, each at its line in
   the new version. The reference list's and the tables' numbers are left to those.
 - **Claims**: each changed sentence that now claims more, less or the opposite, as `reworded`

@@ -22,6 +22,7 @@ import pytest
 import manuscript_guard
 from manuscript_guard.auditing.report import INPUTS, Item, _from_finding
 from manuscript_guard.cli import main
+from manuscript_guard.comparing.commands import _quoted as quoted_command
 from manuscript_guard.contracts import load_project
 from manuscript_guard.currency.records import Entry
 from manuscript_guard.findings import WARN, Cut, Finding, cut, first_words, on_one_line
@@ -130,6 +131,23 @@ def test_compare_prints_no_key(folder: Path, capsys, cause: str, key: str) -> No
     _paper(folder / "v1.md", text)
     _paper(folder / "v2.md", text.replace("12.7", "13.9").replace("412", "498"))
     _held(_printed(capsys, ["compare", "v1.md", "v2.md"], {0}), key)
+
+
+@pytest.mark.parametrize("key", KEYS.values(), ids=KEYS)
+@pytest.mark.parametrize("words", [9, 29], ids=["among the versions", "where it changed"])
+def test_compare_prints_no_key_of_a_command_it_quotes_short(
+        folder: Path, capsys, words: int, key: str) -> None:
+    """What an author's own command stands for is quoted to a length, one among the versions and
+    another where it changed. A text so cut still knows what it was."""
+    stands = "word " * words + key
+    for version, one in (("v1", "412"), ("v2", stands)):
+        lines = (r"\documentclass{article}", rf"\newcommand{{\total}}{{{one}}}",
+                 r"\begin{document}", r"\section{Results}", r"We counted \total{} adults.",
+                 r"\end{document}")  # fmt: skip
+        (folder / f"{version}.tex").write_text("\n".join(lines), encoding="utf-8")
+    _held(_printed(capsys, ["compare", "v1.tex", "v2.tex"], {0}), key)
+    length = 5 * words + 15
+    assert quoted_command(stands, length).typed == f"'{stands[: length - 3]}...'"
 
 
 def test_a_token_known_by_its_name_alone_is_named_as_a_number(folder: Path, capsys) -> None:

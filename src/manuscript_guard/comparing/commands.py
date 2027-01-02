@@ -227,12 +227,13 @@ def _each(given: Sequence[str], length: int = _LONGER) -> str:
 
 
 def _quoted(text: str, length: int) -> str:
-    """A text between quotation marks, its backslashes as typed."""
+    """A text between quotation marks, its backslashes as typed. Put together with `+`, so that
+    a text cut still knows what it was (`findings.Cut`)."""
     from manuscript_guard.findings import cut
 
     if not text:
         return say("nothing")
-    return f"'{text if len(text) <= length else cut(text, length - 3) + '...'}'"
+    return "'" + (text if len(text) <= length else cut(text, length - 3) + "...") + "'"
 
 
 def _first(parts: Sequence[str], of: int) -> str:

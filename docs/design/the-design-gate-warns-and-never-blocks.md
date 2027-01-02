@@ -85,6 +85,8 @@ statistician under a key that names the reader. A reader the panel names who has
 `design-reading-misfiled` and not counted; and a file beside the record whose reader the
 panel does not name is said (`design-reading-unnamed`) and not read, as is a reading by a
 reviewer the round's panel does not list and every file of a round folder with no panel.
+A panel's file is named as a manuscript round's is, and another name is no round
+(`design-panel-misnamed`).
 A named reading is found by its reader's name composed and in lower case, as G11 finds
 one, so one filed under other capitals is read, and two files that are one reader's are
 said (`design-duplicate-reading`) and neither is read; a misfiled reading has no override

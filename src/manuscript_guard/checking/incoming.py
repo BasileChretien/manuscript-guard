@@ -120,6 +120,24 @@ def write(project: Project, files: Iterable[Incoming]) -> Iterator[Incoming]:
         yield replace(one, filings=tuple(filings), approval=written_one)
 
 
+def recorded(files: Iterable[Incoming]) -> bool:
+    """Whether what files that were written hold is in the record: something of it was put there,
+    or there was nothing that could not be. Not where all that was new was refused."""
+    made = list(files)
+    return any(_added(one) for one in made) or not any(_lost(one) for one in made)
+
+
+def _added(one: Incoming) -> bool:
+    return (bool(store.rows_of(one.outcomes)) or any(filing.added for filing in one.filings)
+            or (one.approval is not None and one.approval.record is not None))  # fmt: skip
+
+
+def _lost(one: Incoming) -> bool:
+    return (bool(one.became(store.NOT_RECORDED)) or any(filing.refused for filing in one.filings)
+            or (one.approval is not None
+                and one.approval.became == approving.NOT_RECORDED))  # fmt: skip
+
+
 def _written(filing: Filing) -> Filing:
     try:
         write_filing(filing)

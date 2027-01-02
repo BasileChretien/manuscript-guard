@@ -12079,12 +12079,18 @@ Open, recorded as each change landed:
     digest nor words to find it by, and the finding names no place at all, where before
     #511 it gave the paragraph's identifier.
     Pinned by `tests/test_filed_comments.py::test_a_point_comment_on_a_changed_paragraph_is_placed_nowhere`.
-  - *A paragraph the paper has twice is taken for its copy once the one commented on is
-    reworded* (review of #1355). `review --json` then says that it stands as it was filed, and
-    names the copy's line, as the check does: the record does not keep that there were two.
-    Pinned by `tests/test_comments_told.py::test_a_paragraph_the_paper_has_twice_is_taken_for_its_copy_once_reworded`.
-  - *A comment on a caption or a table's cell is placed where the prose has its words once*,
-    even inside another word (review of #1355).
+  - *A paragraph the paper has twice is said to stand as it was filed once the one commented on
+    is reworded* (review of #1355), in `review --json`: its copy does, and the record does not
+    keep that there were two.
+    Pinned by `tests/test_comments_told.py::test_a_paragraph_the_paper_has_twice_is_not_placed_on_its_copy_once_reworded`.
+  - *Where most of its words are others now, the copy's line is named* too, as that of a
+    paragraph that moved there.
+    Pinned by `tests/test_comments_told.py::test_a_paragraph_written_anew_where_it_was_commented_on_is_taken_for_its_copy`.
+  - *A comment on a table that is put in by its name is placed on a line of prose that holds a `|`*,
+    as `$|x|$` does, where that line alone has the words: a typed row is known by that mark.
+    Accepted.
+  - *A comment on a caption is placed where the prose has its words once*, even inside another
+    word (review of #1355). A caption is often typed in the text, so its words are looked for.
     Pinned by `tests/test_comments_told.py::test_the_words_of_a_caption_are_placed_where_the_prose_has_them`.
   - *Words that stand twice are quoted, even where the paragraph named holds them* (round
     2 of #511). How often the words stand in the document's body is counted before the
@@ -13475,6 +13481,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
   Pinned by `tests/test_hooks.py::test_publishing_a_deposit_is_refused_to_an_agent`,
   `tests/test_hooks.py::test_a_command_that_only_names_publishing_is_asked_not_refused`
   and `tests/test_hooks.py::test_the_check_a_refusal_names_then_a_dry_run_is_let_through`.
+
+- **`2>&1` or `&>` before an option hides it from the guards that are patterns.** The guards of
+  `references`, `review --leave`, `communicate approve`, `--done` and `--abandon`, `verify
+  --package`, `audit` and a build for submission read the command as text up to a `;`, `&` or `|`,
+  which is where a command ends, so `references 2>&1 --refuse c1` is not put to the person. Written
+  where a redirection most often stands, at the end, or as `>out.txt`, it hides nothing. The guards
+  that read shell words (`deposit`, `communicate --post`, `report-issue`, `journal`, `record search`
+  and `vault`) read past one anywhere, and past a comment (`hooks_words._readings`). The patterns
+  need no second reading for a comment: an apostrophe is a letter to them.
+  Pinned by `tests/test_hooks_comments.py::test_a_pattern_stops_at_the_sign_of_a_redirection`.
 
 - **A terminal can be stood in for.** `--publish` takes the typed DOI only from standard input
   that is a terminal, and a pseudo-terminal a wrapper makes (`script -qc ...` with its input

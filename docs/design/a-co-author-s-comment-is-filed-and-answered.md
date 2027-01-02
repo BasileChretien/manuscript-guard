@@ -42,15 +42,21 @@ The finding says where the comment is as the author finds it. It named the parag
 its identifier, "on a paragraph mg-p-maincbb16c-34", which is in no file the author opens,
 and the words it was made on were in the context line only. It names the file and the line
 the paragraph starts on now, in the comment's own document, the paper or its supplement:
-the paragraph the identifier names, where it still has the digest filed with the comment;
-else the one paragraph with that digest, where it has moved; else, where the commented
+the one paragraph with the digest filed with the comment, which has moved where it is not
+the one the identifier names; else, where the commented
 words stand once in the document's body (front matter left out, read across line breaks),
 the paragraph the identifier names if they are in it, or the line they are on. Two
-paragraphs that read the same, a Methods paragraph the supplement repeats, and words that
+paragraphs of one document that read the same, and words that
 stand twice, a heading "Results" beside an abstract's "Results.", are not guessed between
 (round 1 of #511, where the first of them was named): the words are quoted, 'on a heading,
-at the words "Results"', and the identifier is never shown. Nor is text with no paragraph
-in the source placed by its words, the title above all: its words are quoted.
+at the words "Results"', and the identifier is never shown. The identifier does not choose
+between two such paragraphs: it is a position, and names the first once enough is written above
+it. Nor is a paragraph that was reworded beside its copy told from one that moved there: the one
+the identifier names is taken for a rewording where most of its words are the copy's, in the same
+order, and not for the few that were commented on, which its neighbour can hold (review of #1355).
+Nor is text with no paragraph in the source placed by its words, the title above all: the words
+are quoted. A table's are looked for in the rows typed in the text, and not in the prose, since
+one of the analysis is put in by its name.
 
 **A comment is known again by the id Word keeps through a save.** Word renumbers `w:id`
 each time it saves: in Word 16 on 2026-10-20, a comment added above four others moved each

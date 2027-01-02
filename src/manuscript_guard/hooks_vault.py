@@ -21,7 +21,9 @@ from manuscript_guard.hooks_words import (
     _DEEPEST_PATH,
     _LONGEST_PATH,
     _NAMES_TOOL,
-    _command_words,
+    Readings,
+    _joined,
+    _stricter,
     _tool_words,
 )
 
@@ -31,8 +33,11 @@ from manuscript_guard.hooks_words import (
 VAULT_GUARD_LIMIT = 3.0
 #: How long the session start waits for the same, counted from its own start.
 VAULT_LIMIT = 5.0
-#: `vault` then `run` or `release`, in one command of the line, to be read closer.
-_VAULT_VERB = re.compile(r"(?i)\bvault\b[^;&|\n]*?\b(?:run|release)\b")
+#: `vault` then `run` or `release`, in one command of the line, to be read closer. The `&` of
+#: `2>&1` and `&>` ends no command.
+_VAULT_VERB = re.compile(
+    r"(?i)\bvault\b(?:[^;&|\n]|(?<=[<>])&|&(?=>))*?\b(?:run|release)\b"
+)
 _VAULT_VERBS = ("run", "release")
 #: The options of `vault` that take a value: what follows one is no subcommand.
 _VAULT_VALUED = ("--as", "--path")
@@ -103,12 +108,14 @@ def _vault_runs(command: str) -> tuple[str | None, str | None]:
     of `vault` read exactly whose subcommand is one of them, the same words in both shells'
     reading; asked where the tool, `vault` and the verb are named in a form not read exactly,
     or outside an invocation. A file or a person named `release` is no subcommand."""
-    joined = [re.sub(r"\r(?!\n)", "\n", re.sub(r"[\\`]\r?\n", between, command))
-              for between in (" ", "")]  # fmt: skip
+    joined = _joined(command)
     texts = [*joined, *(re.sub("[\\\\`'\"]", "", text) for text in joined)]
     if not any(_NAMES_TOOL.search(text) and _VAULT_VERB.search(text) for text in texts):
         return None, None
-    readings = [_command_words(text, posix=posix) for text in joined for posix in (True, False)]
+    return _stricter(command, _vault_runs_as_read)
+
+
+def _vault_runs_as_read(readings: Readings) -> tuple[str | None, str | None]:
     running = named_elsewhere = False
     for invocations, _clean in readings:
         for words in invocations:

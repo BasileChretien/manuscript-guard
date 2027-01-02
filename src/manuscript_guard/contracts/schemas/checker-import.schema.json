@@ -35,7 +35,7 @@
         }
       ]
     },
-    "written": { "description": "Whether what `files` holds has been recorded, and not only would be.", "type": "boolean" },
+    "written": { "description": "Whether what `files` holds is in the record, and not only would be: something of it was put there, or it was there already. False where all that was new was refused.", "type": "boolean" },
     "fingerprint": { "description": "Stands for all the import does, as `files` said it before anything was written; null where it was refused before. Give it to --agreed on the person's yes.", "type": ["string", "null"], "pattern": "^[0-9a-f]{16}$" },
     "files": {
       "description": "Each file, in the order given. What one records is taken as recorded for those after it.",

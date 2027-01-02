@@ -471,6 +471,26 @@ def test_a_box_set_apart_that_would_lack_words_is_refused_at_every_stage(
     assert f"(main.md:{at})" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("line", "said"),
+    [
+        ("Pairs where a<b and c>d went.", "as HTML `<b and c>` (main.md:{at})"),
+        ("Of a<b with n={{results.ror.point}} and c>d.", "(main.md:{at})"),
+        ("At \\alpha level.", "as TeX `\\alpha` (main.md:{at})"),
+    ],
+)
+def test_the_paper_s_own_lines_below_a_box_set_apart_are_named_as_they_stand(
+    project: Path, capsys: pytest.CaptureFixture[str], line: str, said: str
+) -> None:
+    """Each was named too low by the length of the box, which the paper's text had lost (review
+    of #1350)."""
+    written = WRITTEN.replace("# Key points\n\n", f"# Key points\n\n{line}\n\n")
+    assert _built(project, [{**HIGHLIGHTS, "file": "separate"}], written) != 0
+    refused = capsys.readouterr().err
+    text = (project / MAIN).read_text(encoding="utf-8")
+    assert said.format(at=text[: text.index(line)].count("\n") + 1) in refused, refused
+
+
 def test_a_macro_defined_outside_a_box_set_apart_is_not_known_in_its_file(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

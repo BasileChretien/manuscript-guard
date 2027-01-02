@@ -29,6 +29,14 @@ def _with_an_act(args: argparse.Namespace, command: str) -> int | None:
                     "without --as, --note and --agreed")  # fmt: skip
 
 
+def _say_found(project, report) -> None:
+    """What was found wrong as the project was read, for who is about to put their name to it.
+    It stops nothing."""
+    if not report.ok:
+        _refused("as the project was read, this was found wrong with it:")
+        print(report.render(project.root), file=sys.stderr)
+
+
 def cmd_approve(args: argparse.Namespace) -> int:
     """Record an author's approval of the manuscript as it stands. The author's own act."""
     from manuscript_guard.approvals import (
@@ -46,11 +54,14 @@ def cmd_approve(args: argparse.Namespace) -> int:
         refusal = _with_an_act(args, "approve")
         if refusal is not None:
             return refusal
-        print(approvals_told.as_json(approvals_told.told(load_project(args.path)[0])))
+        project, found = load_project(args.path)
+        _say_found(project, found)
+        print(approvals_told.as_json(approvals_told.told(project)))
         return 0
     if args.as_ is None:
         return _refused("say who approves the manuscript with --as; `approve --json` says who has")
-    project, _ = load_project(args.path)
+    project, found = load_project(args.path)
+    _say_found(project, found)
     try:
         author = find_author(project, args.as_)
         path = approve(project, author, args.note, args.agreed)
@@ -77,8 +88,9 @@ def cmd_sign(args: argparse.Namespace) -> int:
     elif args.as_ is None or args.finding is None:
         return _refused("say who signs with --as and what with --finding; `sign --json` says "
                         "what stands to be signed, and by whom")  # fmt: skip
-    project, _ = load_project(args.path)
-    _namespace, results, literature, _loaded = load_namespace(project)
+    project, found = load_project(args.path)
+    _namespace, results, literature, loaded = load_namespace(project)
+    _say_found(project, found.merge(loaded))
     if args.json:
         return _told(args, project, results, literature)
     return _signed(args, project, results)

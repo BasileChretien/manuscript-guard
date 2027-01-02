@@ -43681,6 +43681,17 @@ def _read_by_two_models(root: Path) -> None:
             )
 
 
+@pytest.mark.parametrize("name", ["panel-01.yaml", "panel-0.yaml", "panel--1.yaml"])
+def test_a_round_whose_panel_has_another_name_holds_up_a_submission(
+    project: Path, name: str
+) -> None:
+    """The rounds after it are enough for the paper, so that nothing else would say that what was
+    found in this one is held to nothing."""
+    before = _review_failures(project)
+    (project / "review" / "panel-1.yaml").rename(project / "review" / name)
+    assert _review_failures(project) - before == {"panel-misnamed"}
+
+
 def _lose(root: Path) -> None:
     _reading(root, "desk-editor", _READERS[1]).unlink()
 

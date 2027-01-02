@@ -324,6 +324,30 @@ def test_the_hook_asks_before_an_agent_opens_the_page() -> None:
     assert asked('manuscript-guard report-issue --title x --note "tried --open"') is None
 
 
+@pytest.mark.parametrize("command", [
+    "mguard report-issue  # the tool's fault\nmguard report-issue --open  # the page's words",
+    "manuscript-guard check  # the paper's state\nmguard report-issue --last --open  # it's ready",
+    "mguard check `\n  # the paper's\nmguard report-issue `\n  --open  # it's ready",
+    "manuscript-guard report-issue>out.txt --open",
+    "manuscript-guard report-issue --last --open>out.txt",
+    "manuscript-guard report-issue 2>&1 --open",
+    "manuscript-guard report-issue &>out.txt --open",
+])  # fmt: skip
+def test_the_hook_asks_whatever_stands_beside_the_option(command: str) -> None:
+    """The apostrophes of two comments made one quoted word of all that is between them, as they
+    did for `journal --confirm` (#1391); and where the output goes is no part of a word."""
+    assert hooks._opens_report(command) is not None
+
+
+@pytest.mark.parametrize("command", [
+    "manuscript-guard report-issue --last  # the tool's\nmguard check  # --open opens the page's",
+    "manuscript-guard report-issue --title 'see #12' --note 'tried # --open'",
+    "manuscript-guard report-issue --last > out.txt; echo '--open'",
+])  # fmt: skip
+def test_the_hook_asks_nothing_of_an_option_that_is_only_named(command: str) -> None:
+    assert hooks._opens_report(command) is None
+
+
 def test_the_hook_puts_the_question_to_the_person(monkeypatch, capsys) -> None:
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(Path.cwd()))
     payload = {"tool_name": "Bash", "hook_event_name": "PreToolUse",

@@ -783,6 +783,48 @@ def test_a_finding_that_does_not_stand_is_refused_as_data_too(project: Path, cap
 # --------------------------------------------------------------------------------- both
 
 
+def an_author_half_written(root: Path) -> str:
+    edited(root / "authors.yaml", "family: Example", "family: 12")
+    return "authors.yaml"
+
+
+def a_setting_no_schema_has(root: Path) -> str:
+    edited(root / "paper.yaml", "\n", "\nno_such_setting: 1\n")
+    return "paper.yaml"
+
+
+def results_no_emitter_writes(root: Path) -> str:
+    fragment = next((root / "results").glob("*.json"))
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    fragment.write_text(json.dumps({**document, "no_such_field": 1}), encoding="utf-8")
+    return fragment.name
+
+
+@pytest.mark.parametrize(("wrong", "lines"), [
+    (an_author_half_written, [("approve", "--as", BLAISE)]),
+    (a_setting_no_schema_has, [("approve", "--as", BLAISE), ("approve", "--json"),
+                               ("sign", "--as", ADA, "--finding", _MANUAL), ("sign", "--json")]),
+    (results_no_emitter_writes, [("sign", "--as", ADA, "--finding", _MANUAL),
+                                 ("sign", "--json")]),
+])  # fmt: skip
+def test_what_reading_the_paper_found_is_said_to_who_approves_or_signs(
+    project: Path, capsys, wrong: Callable[[Path], str], lines: list[tuple[str, ...]]
+) -> None:
+    """It was dropped, and a person put their name to a paper that was not read whole with nothing
+    said. It stops nothing, and the data stays alone on standard output."""
+    for command, *more in lines:
+        main([command, str(project), *more])
+        assert "was found wrong" not in capsys.readouterr().err, "nothing is, yet"
+    file = wrong(project)
+    for command, *more in lines:
+        assert main([command, str(project), *more]) == 0
+        said = capsys.readouterr()
+        assert "was found wrong" in said.err and file in said.err, said.err
+        assert file not in said.out
+        if more == ["--json"]:
+            assert json.loads(said.out)["schema"] == f"manuscript-guard/{command}/1"
+
+
 def test_the_data_is_asked_for_and_nothing_is_written(project: Path, capsys) -> None:
     a_key_to_confirm(project)
     before = files_of(project)

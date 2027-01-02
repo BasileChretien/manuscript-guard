@@ -101,7 +101,8 @@ def bring(project: Project, items: Items, args: argparse.Namespace) -> int:
                 done.append(one)
         except OSError as exc:
             # A spreadsheet that has the record open, as Excel holds it on Windows.
-            told.said(written=bool(done), files=told.incoming(project, done, register, items))
+            told.said(written=bool(done) and incoming.recorded(done),
+                      files=told.incoming(project, done, register, items))
             for one in done:
                 _say(project, one, dry_run=False)
             left = ", ".join(one.answers.path.name for one in files[len(done):])
@@ -111,7 +112,8 @@ def bring(project: Project, items: Items, args: argparse.Namespace) -> int:
                          "recorded already is not written twice.",
                          file=str((project.root / DECISIONS).resolve()))  # fmt: skip
         files = tuple(done)
-        told.said(written=True, files=told.incoming(project, files, register, items))
+        told.said(written=incoming.recorded(files),
+                  files=told.incoming(project, files, register, items))  # fmt: skip
     for one in files:
         _say(project, one, dry_run=args.dry_run)
     filed = sum(len(filing.added) for one in files for filing in one.filings)

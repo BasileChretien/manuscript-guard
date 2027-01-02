@@ -318,7 +318,8 @@ manuscript-guard review --panel --reviewer adversarial --remove
 
 A panel you write yourself goes in `review/panel-<n>.yaml`, `panel-1.yaml` for the first round. A
 file of another name, `panel-01.yaml` for one, is no round: `check` says so, with the name to give
-it, and a run sends nothing in its place.
+it. A run sends nothing in its place where its name gives the round that is run, or where no
+round has a panel yet.
 
 A first round starts from the engine's own four reviewers, who assume no field. A second starts
 from three others of its own, or with `--from before` from the reviewers of the first, and any

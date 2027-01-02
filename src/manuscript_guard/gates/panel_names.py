@@ -89,12 +89,14 @@ def _misnamed(path: Path, typed: str, right: set[int], following: str) -> Misnam
 def panel_elsewhere(root: Path, *numbers: int) -> Misnamed | None:
     """The file that may hold the panel of one of these rounds where none has its name, so that
     nobody else is asked in the place of those it lists: one that gives its number in another
-    way, or, where no round has a panel, one numbered before the first."""
+    way, or, where no round has a panel, one numbered before the first or with no number."""
     right = {number for number, _path in panels_in(root)}
     for one in misnamed_in(root):
         number = one.number
-        if number is None or number in right:
-            continue
-        if number in numbers if number >= 1 else not right:
+        if number is None or number < 1:
+            found = not right
+        else:
+            found = number in numbers and number not in right
+        if found:
             return one
     return None

@@ -199,7 +199,10 @@ def test_the_schema_has_no_round_before_the_first() -> None:
 
 
 @pytest.mark.parametrize("options", [(), ("--round", "1")], ids=["next", "its-own"])
-@pytest.mark.parametrize("name", ["panel-01.yaml", "panel-0.yaml", "panel--1.yaml"])
+@pytest.mark.parametrize(
+    "name",
+    ["panel-01.yaml", "panel-0.yaml", "panel--1.yaml", "panel-one.yaml", "panel-1-copy.yaml"],
+)
 @pytest.mark.parametrize("design", [False, True], ids=["paper", "plan"])
 def test_a_run_asks_nobody_where_the_authors_panel_has_another_name(
     request, capsys, name: str, design: bool, options: tuple[str, ...]

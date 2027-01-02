@@ -14,7 +14,9 @@ quote. A rule no gate checks goes under `manual:` with its quote, rather than no
 * `journal-limit-not-in-quote` (fails): a limit above 1 whose number its quote does not
   state, and so each number above 1 of a box and of a graphical abstract's line, a graphical
   abstract's number that is not whole ("2.5") and its aspect ratio ("16:9"). A limit of 0 or
-  1 is held to the page only, since its quote may say "no" or "a".
+  1 is held to the page only, since its quote may say "no" or "a". An artwork rule
+  (`figures.<name>`) may be quoted, and is then held the same way; one that is not quoted is
+  not named, since the block says itself where it was read.
 * `journal-format-not-in-quote` (fails): a format of `submission.main_document` its quote
   does not name ("PDF", "Word", "LaTeX").
 * `journal-rule-unquoted` (warning): the rules that carry no quote, named together.
@@ -51,6 +53,7 @@ import hashlib
 import os
 import re
 import stat
+import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from html.parser import HTMLParser
@@ -134,6 +137,16 @@ def rules_of(document: dict) -> dict[str, object]:
     return rules
 
 
+#: Of `figures:`, where its rules were read, which is no rule.
+ARTWORK_READ = ("source_url", "read_on", "confirmed")
+
+
+def artwork_of(document: dict) -> dict[str, object]:
+    """Each rule of `figures:`, by the key its quote is filed under, where it has one."""
+    return {f"figures.{name}": value for name, value in (document.get("figures") or {}).items()
+            if name not in ARTWORK_READ}  # fmt: skip
+
+
 def check_quotes(project: Project, slug: str, document: dict, path: Path) -> Report:
     """Each rule of the profile, held to the words it was read from, and those words to the
     stored page."""
@@ -159,6 +172,7 @@ def check_quotes(project: Project, slug: str, document: dict, path: Path) -> Rep
                 "page writes them; a rule that is not on the page is not a rule",
             )
         )
+    rules |= artwork_of(document)
     for key in quotes:
         if key not in rules:
             findings.append(
@@ -177,8 +191,7 @@ def check_quotes(project: Project, slug: str, document: dict, path: Path) -> Rep
         # its words to say it, and each reading of them tried let a wrong limit through or
         # failed a right one. Its quote is still held to the page.
         for named, value in _numbers_of(str(key), rules.get(key)):
-            if not (_states_ratio(quote, value) if isinstance(value, str)
-                    else _states(quote, value)):  # fmt: skip
+            if not says_number(str(key), quote, value):
                 findings.append(
                     _finding(
                         "journal-limit-not-in-quote",
@@ -265,9 +278,10 @@ PAGE_KEYS = ("page_file", "page_sha256", "source_url", "retrieved_on")
 
 def _numbers_of(key: str, value: object) -> list[tuple[str, int | float | str]]:
     """Each number a rule states that its quote has to state, with what the finding calls
-    it: a limit's, a line of the graphical abstract's, and each number of a box's. A whole
-    number above 1; a number that is not whole, which a page can write only in digits
-    (`max_file_mb: 2.5`); and the graphical abstract's aspect ratio, as its text ("16:9")."""
+    it: a limit's, a line of the graphical abstract's or of the figures' files', and each number of
+    a box's or of a list's. A whole number above 1; a number that is not whole, which a page can
+    write only in digits (`max_file_mb: 2.5`); and the graphical abstract's aspect ratio, as its
+    text ("16:9")."""
 
     def held(number: object) -> int | float | None:
         if isinstance(number, bool) or not isinstance(number, (int, float)):
@@ -281,6 +295,10 @@ def _numbers_of(key: str, value: object) -> list[tuple[str, int | float | str]]:
     if key.startswith(("limits.", "graphical_abstract.")):
         number = held(value)
         return [] if number is None else [(key, number)]
+    if key.startswith("figures."):
+        each = ([(f"{key} {name}", one) for name, one in value.items()] if isinstance(value, dict)
+                else [(key, one) for one in (value if isinstance(value, list) else [value])])
+        return [(named, number) for named, one in each if (number := held(one)) is not None]
     if key.startswith("boxes.") and isinstance(value, dict):
         found = [(f"{key} {name}", held(value.get(name))) for name in BOX_NUMBERS]
         return [(named, number) for named, number in found if number is not None]
@@ -1198,6 +1216,101 @@ def _states(quote: str, value: int | float) -> bool:
     if not 0 <= value < len(_WORDS):
         return False
     return re.search(_WORD.format(_WORDS[value]), text) is not None
+
+
+#: The unit a rule's number is in, which ends its name: `figures.widths_mm`, `figures.min_dpi`.
+_UNIT_OF = re.compile(r"_(mm|mb|pt|px|dpi)\Z")
+#: Each unit as a page writes it after a number.
+_WRITTEN = {
+    "mm": r"mm\b|millimet(?:re|er)s?\b",
+    "cm": r"cm\b|centimet(?:re|er)s?\b",
+    "inch": r"inch(?:es)?\b|(?:(?<=[0-9])|(?<=[0-9]-))in\b|in\.|in\b(?= ?(?:[,;:()]|$)"
+            r"| (?:wide|high|tall|deep|long|or|and|to|x|by)\b)",
+    "pica": r"picas?\b",
+    "pt": r"(?:points?|pts?)\b",
+    "px": r"(?:pixels?|px)\b(?! ?(?:/|per\b))",
+    "dpi": r"[dp]\.?p\.?i\b|(?:dots|pixels) ?(?:/|per) ?in(?:ch)?\b",
+    "dots per cm": r"(?:dots|pixels) ?(?:/|per) ?(?:cm|centimet(?:re|er))\b",
+    "kb": r"kb\b|kilobytes?\b",
+    "mb": r"mb\b|megabytes?\b",
+    "gb": r"gb\b|gigabytes?\b",
+    "%": r"%|per ?cent\b",
+}  # fmt: skip
+#: How many of a rule's unit one of another is, and how near the two have to be. An inch is given to
+#: a tenth, and a profile to a millimetre. A unit that is not here has no way into the rule's:
+#: "1,050 pixels wide" states no width in millimetres.
+_IN: dict[str, dict[str, tuple[tuple[float, ...], float]]] = {
+    "mm": {"cm": ((10.0,), 1e-6), "inch": ((25.4,), 0.5), "pica": ((25.4 / 6,), 0.5),
+           "pt": ((25.4 / 72,), 0.5)},
+    "pt": {"mm": ((72 / 25.4,), 0.05), "cm": ((720 / 25.4,), 0.05), "inch": ((72.0,), 0.05)},
+    "dpi": {"dots per cm": ((2.54,), 0.5)},
+    "mb": {"kb": ((1 / 1000, 1 / 1024), 1e-3), "gb": ((1000.0, 1024.0), 1e-6)},
+}  # fmt: skip
+#: An "in" that may be inches, "3.5 in single columns", or a word, "supply 7 in TIFF format": the
+#: number before it is read both ways.
+_MAYBE_INCHES = r"in\b(?! (?:the|an?|each|total|all|any|this|your|order|which|number)\b)"
+#: A whole number with its thousands set off, or any other. A comma before three digits sets off
+#: thousands, as `_states` has it. Two groups at the most: with no end to them, a long row of
+#: numbers takes seconds to read.
+_SET_OFF = re.compile(r"[1-9][0-9]{0,2}(?:[, ][0-9]{3}){1,2}")
+_PLAIN_NUMBER = (rf"(?<![0-9.,])(?:{_SET_OFF.pattern}(?![0-9])"
+                 r"|[0-9]{1,5}(?:[.,][0-9]{1,3})?)")  # fmt: skip
+#: Several numbers before one unit: "8.3 or 17.6 cm", "3.5-7 inches", "18 \u00d7 23 cm".
+_BETWEEN = r" ?(?:, (?:and|or)|,|and|or|to|-|x|\u00d7|by) ?"
+_NUMBERS = rf"(?P<numbers>(?:{_PLAIN_NUMBER}{_BETWEEN}){{0,4}}{_PLAIN_NUMBER})"
+#: A part of an inch as a page writes one: "3 1/2", "3\u00bd", "3-1/2".
+_PART = re.compile(r"(?<![0-9/.,])(?:([0-9]{1,3})[ \u00a0\u2009\u202f-]?)?"
+                   r"(?:([\u00bc-\u00be\u2153-\u215e])"
+                   r"|(?<![0-9])([1-9][0-9]?)/(2|3|4|8|16))(?![0-9/])")  # fmt: skip
+
+
+def says_number(key: str, quote: str, value: int | float | str) -> bool:
+    """Whether the quote of the rule `key` states a number of it, or its aspect ratio. A length and
+    a file's size may be stated in another unit than the rule's: "8.9 cm" and "3.5 inches" state
+    89 mm, and neither states 8.9 nor 3.5 of them."""
+    if isinstance(value, str):
+        return _states_ratio(quote, value)
+    unit = _UNIT_OF.search(key)
+    if unit is None:
+        return _states(quote, value)
+    own, found = unit[1], False
+    rest = _PART.sub(_with_its_part, quote)
+    for name, written in _WRITTEN.items():
+        if name != own:
+            rest, here = _without(written, _IN.get(own, {}).get(name, ((), 0)), rest, value)
+            found = found or here
+    maybe = own == "mm" and _without(_MAYBE_INCHES, _IN["mm"]["inch"], rest, value)[1]
+    return found or maybe or _states(rest, value)
+
+
+def _with_its_part(found: re.Match[str]) -> str:
+    """A number with a part of one, as a decimal: "3 1/2" is "3.5"."""
+    part = unicodedata.numeric(found[2]) if found[2] else int(found[3]) / int(found[4])
+    return f"{int(found[1] or 0) + part:.3f}".rstrip("0").rstrip(".")
+
+
+def _without(written: str, each: tuple[tuple[float, ...], float], text: str,
+             value: float) -> tuple[str, bool]:  # fmt: skip
+    """The text without its numbers in the unit `written`, and whether one of them is `value`, which
+    `each` has the way to."""
+    found = False
+    ways, near = each
+
+    def taken(run: re.Match[str]) -> str:
+        nonlocal found
+        for one in re.findall(_PLAIN_NUMBER, run["numbers"]):
+            number = float(re.sub("[, ]", "", one) if _SET_OFF.fullmatch(one)
+                           else one.replace(",", "."))  # fmt: skip
+            found = found or any(abs(number * of - value) <= near for of in ways)
+        return " | "
+
+    plain = normalise(_APART.sub(" | ", text)).lower()
+    after = re.sub(rf"{_NUMBERS} ?-?(?:{written})", taken, plain)
+    # The unit first, as the head of a table has it: "Width (cm): 8.9". "In:" is a word there, and
+    # "pixels per inch: 300" gives no inches.
+    alone = rf"(?<![a-z0-9/])(?<!per )(?:{written})(?<!\bin) ?[:=]"
+    first = rf"(?:\((?:{written})\) ?[:=]?|{alone}) ?{_NUMBERS}"
+    return re.sub(first, taken, after), found
 
 
 def _finding(code: str, severity: str, message: str, path: Path, hint: str) -> Finding:

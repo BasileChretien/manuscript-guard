@@ -184,6 +184,7 @@
     "mode_why",
     "pack",
     "earlier_pack",
+    "emptied",
     "not_packed",
     "before_sending",
     "kept",
@@ -225,6 +226,10 @@
         "string",
         "null"
       ]
+    },
+    "emptied": {
+      "description": "Whether this run took the pack of an earlier run away and then made none in its place: what is in the folder is a part of one. `submit --made` says what stands there.",
+      "type": "boolean"
     },
     "not_packed": {
       "type": "array",

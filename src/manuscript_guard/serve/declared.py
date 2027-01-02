@@ -406,8 +406,8 @@ COMMANDS: dict[str, Declared] = {
     "covering-letter": _row("begin json", path=FOLDER),
     "submit": _row(
         "skip_checks highlight json",
-        _zotero_filter("offline", "latex", "document"),
-        _picture_from_the_web("offline", "latex", "document"),
+        _zotero_filter("offline", "latex", "document", "made"),
+        _picture_from_the_web("offline", "latex", "document", "made"),
         path=FOLDER, csl=READ, document=READ,
     ),  # fmt: skip
     "package": _row("dry_run with_manuscript skip_checks citation ro_crate root_citation "

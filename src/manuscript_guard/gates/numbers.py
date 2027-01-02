@@ -140,6 +140,12 @@ def is_supplementary(manuscript_dir: Path, path: Path) -> bool:
     return len(parts) > 1 and parts[0] == SUPPLEMENTARY
 
 
+def has_supplement(manuscript_dir: Path) -> bool:
+    """Whether the paper has a supplement for the Word build to make: a Markdown source of one,
+    and no other file in its folder."""
+    return any(is_supplementary(manuscript_dir, path) for path in source_files(manuscript_dir))
+
+
 def printed_order(paths: list[Path], *, supplementary: bool) -> list[Path]:
     """The files of one document in the order the build prints them: the supplement's by
     file name, the main text's with `main.md` first and the rest by file name, whatever

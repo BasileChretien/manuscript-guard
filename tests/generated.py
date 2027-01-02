@@ -23846,6 +23846,70 @@ def figures_left_on(draw: st.DrawFn) -> tuple[dict[str, Any], list[list[Any]]]:
     return {"blocks": blocks, "cut": cut}, left
 
 
+#: How a word can be set in Word, each as its run's property writes it on and off.
+SET_IN_WORD = {
+    "bold": ("<w:b/>", '<w:b w:val="0"/>'),
+    "italic": ('<w:i w:val="true"/>', '<w:i w:val="false"/>'),
+    "strike": ('<w:strike w:val="1"/>', '<w:strike w:val="off"/>'),
+    "small caps": ("<w:smallCaps/>", '<w:smallCaps w:val="0"/>'),
+    "underline": ('<w:u w:val="single"/>', '<w:u w:val="none"/>'),
+    "highlight": ('<w:highlight w:val="yellow"/>', '<w:highlight w:val="none"/>'),
+    "superscript": ('<w:vertAlign w:val="superscript"/>', '<w:vertAlign w:val="baseline"/>'),
+}
+
+
+@st.composite
+def words_set_otherwise(draw: st.DrawFn) -> tuple[str, str, list[tuple[str | None, str]]]:
+    """A paragraph as it was sent and as it came back, each as Word writes it, and the words that
+    are to be told, each as it was, None for a new word, and as it is.
+
+    Each word is set in some of the ways of `SET_IN_WORD`, a run of its own or cut in two, its other
+    properties left out or written as off, and each space is set in any way. Five words apart from
+    one another differ: one is set in one way more, one in one way less, one is another word set
+    alike, one is new and set so, and one is new and set as nothing is."""
+    ways = sorted(SET_IN_WORD)
+    words = draw(st.permutations(FILLER))[:17]
+    some = st.sets(st.sampled_from(ways), max_size=2)
+    sent = [(word, draw(some)) for word in words[:15]]
+    came = list(sent)
+    more, less, other, new, plain = draw(st.permutations((1, 4, 7, 10, 13)))
+    way = draw(st.sampled_from(ways))
+
+    def written(word: str, held: set[str]) -> str:
+        from manuscript_guard.word_marks import MARKDOWN
+
+        pairs = [pair for mark, pair in MARKDOWN.items() if mark in held]
+        return "".join(a for a, _b in pairs) + word + "".join(b for _a, b in reversed(pairs))
+
+    sent[more] = (sent[more][0], sent[more][1] - {way})
+    came[more] = (sent[more][0], sent[more][1] | {way})
+    sent[less] = (sent[less][0], sent[less][1] | {way})
+    came[less] = (sent[less][0], sent[less][1] - {way})
+    came[other] = (words[15], sent[other][1])
+    told = {at: (written(*sent[at]), written(*came[at])) for at in (more, less)}
+    # A new word stands for one that was sent and was set in no way.
+    sent[new], came[new] = (sent[new][0], set()), (words[16], {way})
+    sent[plain], came[plain] = (sent[plain][0], set()), (f"{sent[plain][0]}x", set())
+    told[new] = (None, written(*came[new]))
+
+    def paragraph(held: list[tuple[str, set[str]]]) -> str:
+        def run(text: str, marks: set[str]) -> str:
+            off = draw(st.sets(st.sampled_from(ways)))
+            properties = "".join(
+                SET_IN_WORD[one][one not in marks] for one in ways if one in marks or one in off)
+            return (f'<w:r><w:rPr>{properties}</w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>')
+
+        out = []
+        for word, marks in held:
+            at = draw(st.integers(0, len(word) - 1))
+            out += [run(part, marks) for part in (word[:at], word[at:]) if part]
+            out.append(run(" ", draw(some)))
+        space = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        return f'<w:p xmlns:w="{space}">{"".join(out)}</w:p>'
+
+    return paragraph(sent), paragraph(came), [told[at] for at in sorted(told)]
+
+
 @st.composite
 def sessions(draw: st.DrawFn) -> dict[str, Any]:
     """A paper, what a co-author did to it in Word, and what its author did meanwhile.
@@ -35089,6 +35153,11 @@ def journal_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
     return files
 
 
+#: Where the rules of the figures' files were read, which the block always says.
+ARTWORK_READ = {"source_url": "https://example.invalid/a # b", "read_on": "2026-08-03",
+                "confirmed": True}  # fmt: skip
+_ARTWORK_READ = ("  source_url: 'https://example.invalid/a # b'{c}\n  read_on: 2026-08-03\n"
+                 "  confirmed: true{c}\n")  # fmt: skip
 #: A rule of each kind that a person's word is written of: its key, the forms its value can be in in
 #: a profile, `{c}` where a comment may stand, two values it is given, and what else its block may
 #: hold, before it and after it. The block's own line is the first of the forms' where it has one.
@@ -35121,6 +35190,32 @@ RULE_KINDS: dict[str, tuple[str, str, tuple[str, ...], tuple[Any, Any], tuple[st
         ("reporting_guidelines:{c}\n  - STROBE\n  - RECORD\n",
          "reporting_guidelines: [STROBE]{c}\n", "reporting_guidelines:\n- STROBE\n"),
         (["CONSORT"], ["CARE", "PRISMA"]), ()),
+    "a box": (
+        "boxes.highlights", "boxes:{c}\n",
+        ("  - id: highlights{c}\n    heading: '^highlights # x$'\n    items_max: 5{c}\n"
+         "    page_file: a page.txt{c}\n    headings: [Aim, 'B # c']\n",
+         "  - heading: ^highlights$\n    environment: points\n    id: highlights{c}\n"
+         "    required: true\n", "  - {{id: highlights, heading: '^h$', items_min: 3}}{c}\n"),
+        ({"id": "highlights", "heading": "^highlights$", "items_min": 3, "items_max": 5,
+          "item_max_chars": 85, "required": True},
+         {"id": "highlights", "heading": "^key: # points$", "headings": ["Aim", "Main: text"],
+          "max_words": 90, "required": False}),
+        ("  - id: key-points{c}\n    heading: '^key points$'\n",
+         "  - {{id: cover, heading: '^c$'}}{c}\n")),
+    "a line of the graphical abstract": (
+        "graphical_abstract.max_file_mb", "graphical_abstract:{c}\n",
+        ("  max_file_mb: 2.5{c}\n", "  max_file_mb: 10{c}\n"), (2.5, 4),
+        ("  required: true{c}\n", "  # as the page has them\n  formats: [png, 'tiff']{c}\n")),
+    "the resolution of each kind": (
+        "figures.min_dpi", "figures:{c}\n",
+        ("  min_dpi:{c}\n    halftone: 300{c}\n    line_art: 1000\n",
+         "  min_dpi: {{halftone: 300}}{c}\n"),
+        ({"halftone": 300, "combination": 600, "line_art": 1200}, {"line_art": 800}),
+        (_ARTWORK_READ, _ARTWORK_READ + "  max_dpi: 2400{c}\n")),
+    "a list of numbers": (
+        "figures.widths_mm", "figures:{c}\n",
+        ("  widths_mm: [90, 180.5]{c}\n", "  widths_mm:{c}\n    - 85\n"), ([85, 170.5], [90]),
+        (_ARTWORK_READ + "  print: colour\n",)),
     "alone in its block": ("submission.main_document", "submission:{c}\n",
                            ("  main_document: [pdf]{c}\n", "  main_document:{c}\n    - docx\n"),
                            (["docx", "pdf"], ["odt"]), ()),
@@ -35148,6 +35243,8 @@ def ruled_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
         marks = iter(range(1, 200))
         there = draw(st.sampled_from((*forms, *forms, "")))
         others = draw(st.lists(st.sampled_from(beside), unique=True)) if beside else []
+        if key.startswith("figures."):  # the block says once where it was read, or is not there
+            others = others[:1] or ([beside[0]] if there else [])
         at = draw(st.integers(0, len(others)))
         entries = [*((one, False) for one in others[:at]), (there, True),
                    *((one, False) for one in others[at:])]  # fmt: skip
@@ -35189,6 +35286,71 @@ def ruled_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
         files.append({"kind": kind, "key": key, "values": values, "text": text, "lines": kept,
                       "acts": draw(st.permutations(RULE_ACTS))})  # fmt: skip
     return files
+
+
+#: A length or a file's size as a page gives it in another unit than the profile's: the rule, the
+#: unit's forms, how many of the profile's one is, and the numbers it is given in, as tenths.
+OTHER_UNITS: dict[str, tuple[str, tuple[str, ...], float, tuple[int, ...]]] = {
+    "centimetres": ("figures.widths_mm", ("cm", "centimetres", "centimeters"), 10,
+                    (57, 85, 89, 176, 180, 230)),
+    "inches": ("figures.max_height_mm", ("inches", "inch", "in"), 25.4, (35, 51, 70, 92)),
+    "kilobytes": ("figures.max_file_mb", ("KB", "kB", "kilobytes"), 0.001, (2000, 5000, 7000)),
+    "gigabytes": ("graphical_abstract.max_file_mb", ("GB", "gigabytes"), 1000, (10, 20)),
+    "picas": ("figures.widths_mm", ("picas",), 25.4 / 6, (210, 430)),
+    "points": ("figures.widths_mm", ("pt", "points"), 25.4 / 72, (2520, 5160)),
+    "millimetres": ("figures.min_line_pt", ("mm", "millimetres"), 72 / 25.4, (2, 3, 5)),
+    "dots per cm": ("figures.min_dpi", ("dots per cm", "pixels/cm"), 2.54, (1180, 2360)),
+}  # fmt: skip
+#: A unit that has no way into the rule's.
+NO_WAY = (("figures.widths_mm", "pixels"), ("figures.widths_mm", "dpi"), ("figures.widths_mm", "%"),
+          ("graphical_abstract.width_px", "cm"), ("graphical_abstract.width_px", "pixels per inch"),
+          ("figures.min_dpi", "mm"), ("figures.max_file_mb", "pixels"))  # fmt: skip
+#: A number of inches with a part of one, and of kilobytes with its thousands set off, as a page
+#: writes them, with what the rule has for it.
+AS_WRITTEN = {
+    "a part of an inch": ("figures.widths_mm", ("inches", "inch", "in"), (
+        ("3 1/2", 89), ("3\u00bd", 89), ("3-1/2", 89), ("7 \u00bc", 184), ("6 7/8", 175))),
+    "thousands": ("figures.max_file_mb", ("KB", "kilobytes"), (
+        ("10,000", 10), ("10 000", 10), ("25,000", 25), ("10\u202f000", 10))),
+}  # fmt: skip
+#: Where the number stands beside another of its unit, `{n}` and `{m}`.
+_UNIT_SAYS = ("no more than {n} {u}", "{n}{u} each", "either {n} or {m} {u} wide", "{m} to {n} {u}",
+              "from {n}-{m} {u}", "{m}, {n} {u}.", "a {n}-{u} file", "the most ({u}): {n}",
+              "its size in {u}: {n}, {m}")  # fmt: skip
+
+
+@st.composite
+def other_units(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """For every unit of `OTHER_UNITS`, a sentence with a number in it, alone or beside another, the
+    number the profile has for it, and those that the sentence does not say: another, and the number
+    as it is typed. For each of `NO_WAY` the last alone, and for each of `AS_WRITTEN` the first."""
+    made = []
+    for unit in sorted(OTHER_UNITS):
+        key, forms, each, tenths = OTHER_UNITS[unit]
+        number = draw(st.sampled_from(tenths)) / 10
+        comma = draw(st.booleans())
+        n, m = (f"{one:g}".replace(".", "," if comma else ".") for one in (number, number * 4))
+        says = draw(st.sampled_from(_UNIT_SAYS))
+        value = number * each if each < 0.01 else round(number * each, 1 if key[-2:] == "pt" else 0)
+        other = value * 2 if each >= 1000 else value * 10 if each < 0.01 else value + 11
+        # Beside one that is four times it, a number may be what another says in the rule's unit.
+        u = draw(st.sampled_from(forms))
+        # "In:" is a word.
+        text = (says if u != "in" else says.replace("in {u}:", "({u}):")).format(n=n, m=m, u=u)
+        made.append({"unit": unit, "key": key, "value": value, "others": [other, number],
+                     "text": text})  # fmt: skip
+    for key, unit in NO_WAY:
+        number = draw(st.integers(21, 900))
+        text = draw(st.sampled_from(_UNIT_SAYS)).format(n=number, m=number * 4, u=unit)
+        made.append({"unit": unit, "key": key, "value": None, "others": [number], "text": text})
+    for unit in sorted(AS_WRITTEN):
+        key, forms, numbers = AS_WRITTEN[unit]
+        written, value = draw(st.sampled_from(numbers))
+        text = f"{draw(st.sampled_from(('no more than', 'at most', 'up to')))} {written} " \
+               f"{draw(st.sampled_from(forms))} wide"  # fmt: skip
+        made.append({"unit": unit, "key": key, "value": value, "others": [value + 11],
+                     "text": text})  # fmt: skip
+    return made
 
 
 # ------------------------------------------------------------------- the covering letter

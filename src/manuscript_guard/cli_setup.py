@@ -991,13 +991,14 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
         "--no-rule",
         metavar="RULE",
         help="write that the journal's pages have no such rule, with --as, who looked, and with "
-        "--quote where a page says so itself; the rule the profile states is taken out",
+        "--quote where a page says so itself; the rule the profile states is taken out. RULE may "
+        "be a whole block it states no rule of: boxes, graphical_abstract or figures",
     )
     journal.add_argument(
         "--take-out",
         metavar="RULE",
-        help="take a rule out of the profile, with its words and what anybody said of it; with "
-        "manual, the one --value names",
+        help="take a rule out of the profile, with its words and what anybody said of it, or "
+        "what was said of a whole block; with manual, the one --value names",
     )
     journal.add_argument(
         "--value",
@@ -1006,7 +1007,8 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
         default=[],
         help="with --confirm: what the page says, once for each entry of a list: a number, yes or "
         "no, a name; the heading a statement is asked for under; for references the style's name, "
-        "and numbered or not-numbered; for manual, the rule in your words",
+        "and numbered or not-numbered; for a box and for figures.min_dpi a field and its value, "
+        "such as items_max=5, where a field not given stays; for manual, the rule in your words",
     )
     journal.add_argument(
         "--quote",

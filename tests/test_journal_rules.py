@@ -145,7 +145,7 @@ def test_a_rule_a_person_confirmed_is_unconfirmed_once_its_value_or_its_words_ch
     held = _rule(_told(paper, capsys), key)
     assert held["state"] == "confirmed"
     assert held["person"] == {"says": "confirmed", "by": "Ada Example", "on": "2027-01-08",
-                              "stands": True}  # fmt: skip
+                              "stands": True, "of": None}  # fmt: skip
     written = (paper / PROFILE).read_text(encoding="utf-8")
     for old, new in (
         ("abstract_words: 300", "abstract_words: 250"),
@@ -218,18 +218,20 @@ def test_a_rule_that_is_in_the_profile_is_not_one_the_pages_do_not_have(paper, c
 
 
 def test_what_the_profile_states_beside_the_list_is_given_and_marked(paper, capsys) -> None:
-    _change(paper, ("structure:\n", "boxes:\n  - {id: highlights, heading: '^highlights$'}\n"
+    _change(paper, ("structure:\n", "boxes:\n  - {id: cover-image, heading: '^cover$'}\n"
                     "figures:\n  source_url: https://example.invalid/artwork\n"
-                    "  read_on: 2026-08-03\n  confirmed: true\n  formats: [tiff]\nstructure:\n"),
+                    "  read_on: 2026-08-03\n  confirmed: true\n  supplementary: {formats: [tiff]}\n"
+                    "structure:\n"),
             ("  figures: 4\n", "  figures: 4\n  main_text_includes: [boxes]\n"),
             ("  - id: funding\n", "  - id: cover-image\n    pattern: cover\n    why: asked\n"
              "  - id: funding\n"))  # fmt: skip
     said = _told(paper, capsys)
     beside = {one["rule"]: one for one in said["rules"] if not one["asked"]}
-    assert set(beside) == {"boxes.highlights", "figures.formats", "limits.main_text_includes",
+    assert set(beside) == {"boxes.cover-image", "figures.supplementary",
+                           "limits.main_text_includes",
                            "required_statements.cover-image"}  # fmt: skip
     assert {one["state"] for one in beside.values()} == {None}
-    assert beside["figures.formats"]["value"] == ["tiff"]
+    assert beside["figures.supplementary"]["value"] == {"formats": ["tiff"]}
     assert said["manual"][0]["rule"] == "cover letter" and said["manual"][0]["times"] == 1
 
 

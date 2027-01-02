@@ -1115,8 +1115,9 @@ features:
     says: >-
       Keeps the target journal's instructions for authors, each rule quoted from its page,
       and holds the word counts, sections, figures and the format of the main document to
-      them. The instructions may stand on several pages. A named person confirms each rule
-      beside its words on the page, or says that the pages have none, and `check` names the
+      them. The instructions may stand on several pages. A named person confirms each rule,
+      those of the boxes, the graphical abstract and the figures' files among them, beside its
+      words on the page, or says that the pages have none, and `check` names the
       rules nobody has confirmed. A model can read the stored pages and propose them, and is
       sent nothing of the paper. `journal --json` gives each with its words and where they
       stand. The main text's count leaves out the boxes, the Keywords and the statements of the back matter
@@ -1128,6 +1129,8 @@ features:
     tests: [tests/test_compliance.py, tests/test_journal_boxes.py, tests/test_style.py,
       tests/test_submission.py, tests/test_journal_saved_page.py, tests/test_journal_rules.py,
       tests/test_journal_confirm.py, tests/test_journal_propose.py, tests/test_journal_words.py,
+      tests/test_journal_blocks.py,
+      tests/test_properties.py::test_a_length_in_another_unit_is_that_of_the_profile,
       tests/test_properties.py::test_a_person_s_word_on_a_rule_changes_that_rule_and_no_other_line,
       tests/test_properties.py::test_what_a_model_answers_of_a_page_is_proposed_where_the_page_says_it_and_nowhere_else,
       tests/test_properties.py::test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else,
@@ -1325,7 +1328,8 @@ features:
       Brings a co-author's Word edits back into the source without losing a number, or
       anything you save meanwhile, and files each Word comment as a point to answer. Shows a
       program, as the desktop app, those comments, whose they are, the text as it would read,
-      and all that is left and why, and writes exactly that on a yes, or nothing.
+      and all that is left and why, and writes exactly that on a yes, or nothing. Says which
+      words came back in italics, bold or the like, for you to set.
     status: works
     commands: [import]
     gates: [G11]
@@ -1333,6 +1337,7 @@ features:
     tests:
       - tests/test_roundtrip.py
       - tests/test_import_json.py
+      - tests/test_import_marks.py
       - tests/test_filed_comments.py
       - tests/test_comments_told.py
       - tests/test_answer_finding.py::test_a_comment_of_a_co_author_and_a_reading_of_the_design_take_the_same
@@ -1383,15 +1388,17 @@ features:
     title: Approvals and sign-offs
     says: >-
       Records an author's approval and a named person's sign-off, with who gave it and when;
-      an agent can give neither. An approval given on a co-author's checker page is recorded with
-      the page it came by. Says as data who has approved and what is left to sign, and
-      writes neither where what the person was shown has changed since.
+      an agent can give neither, and one author's never stands for another's. An approval given
+      on a co-author's checker page is recorded with the page it came by. Says as data who has
+      approved and what is left to sign, and writes neither where what the person was shown has
+      changed since.
     status: works
     commands: [approve, sign]
     tests:
       - tests/test_approve_sign_told.py
       - tests/test_approval_by_page.py
       - tests/test_corruption.py::test_an_approval_is_bound_to_the_manuscript_the_author_read
+      - tests/test_corruption.py::test_an_approval_of_one_author_does_not_stand_for_another_of_their_address
       - tests/test_corruption.py::test_an_attested_value_changed_is_said_of_the_document_and_of_each_approval
       - tests/test_corruption.py::test_a_warning_the_statistician_signed_is_said_with_their_name
       - tests/test_hooks.py
@@ -1419,7 +1426,8 @@ features:
       only once the paper passes the check at submission standards, and stops where the
       supplement cannot be built. Says when the paper has changed since the pack was made, and
       which part. Tells a program, as the desktop app, which files the pack holds, what is not
-      in it and why, and what a person has still to do before it is sent.
+      in it and why, and what a person has still to do before it is sent; and, without making
+      one, which pack is there and what became of it.
     status: works
     commands: [submit]
     hooks: [guard-submission]
@@ -1427,6 +1435,7 @@ features:
     tests:
       - tests/test_submission.py
       - tests/test_submit_json.py
+      - tests/test_submit_made.py
       - tests/test_confidential_json.py
       - tests/test_pack_stale.py
       - tests/test_latex_submit.py

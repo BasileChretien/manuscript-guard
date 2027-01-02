@@ -95,6 +95,7 @@ from generated import (
     RESIDUE_LOOKALIKES,
     RESULTS_BY_ANOTHER_NAME,
     SENT_SENTENCES,
+    SET_IN_WORD,
     SHARES_ASKED,
     SHARES_UNFIT,
     SHORT_QUOTATION,
@@ -275,6 +276,7 @@ from generated import (
     vocabularies,
     weak_source_papers,
     word_edited,
+    words_set_otherwise,
     zero_width_sources,
 )
 from hypothesis import given, settings
@@ -25299,7 +25301,9 @@ def _the_declaration_ends_where_the_next_key_starts(patch: pytest.MonkeyPatch) -
 
 
 from generated import (  # noqa: E402
+    ARTWORK_READ,
     journal_profiles,
+    other_units,
     page_answers,
     quoted_pages,
     ruled_profiles,
@@ -25372,7 +25376,8 @@ _PROPOSALS_BROKEN = {
     "a model's number is not in its words": _proposals_with(
         journal_confirm, "_numbers_of", lambda key, value: ()),
     "a model's number is a part of the one in its words": _proposals_with(
-        journal_confirm, "_states", lambda words, number: str(number) in words.replace(",", "")),
+        journal_confirm, "says_number",
+        lambda rule, words, number: str(number) in words.replace(",", "")),
     "two of a page's words are enough for a model": _proposals_with(journal_confirm, "FEWEST", 2),
     "a model's kind of file is not in its words": _proposals_with(
         journal_confirm, "_formats_unnamed", lambda quotes, rules, path: ()),
@@ -25489,7 +25494,7 @@ def _what_a_profile_says(text: str) -> dict[tuple[str, ...], Any]:
 
     said: dict[tuple[str, ...], Any] = {}
     for block, held in journal_pages._plain(yaml.safe_load(text)).items():
-        if block == "required_statements":
+        if block in ("required_statements", "boxes"):
             said |= {(block, one["id"]): one for one in held}
         elif isinstance(held, dict):
             said |= {(block, one): value for one, value in held.items()}
@@ -25528,8 +25533,19 @@ def test_a_person_s_word_on_a_rule_changes_that_rule_and_no_other_line(
             elif act != "open":
                 own = {"quote": "No limit: none."} if "says" in act else {}
                 wanted = {"no_rule": {**person, "page_sha256": "2" * 64, **own}}
-            text = _ruled(text, key, wanted, act)
+            had = _what_a_profile_says(text)
             places = journal_write.places_of(key, wanted.get("value"))
+            if key.startswith("figures.") and wanted.get("value"):
+                # The block says where it was read, before its first rule.
+                wanted["read_at"] = ARTWORK_READ
+                if not any(place[0] == "figures" for place in had):
+                    first |= {("figures", name): one for name, one in ARTWORK_READ.items()}
+            if kind == "a box" and wanted.get("value"):
+                # What is no rule of the page stays with the box.
+                own = (had.get(("boxes", "highlights")) or {}).items()
+                places[("boxes", "highlights")] = {**wanted["value"], **{
+                    name: one for name, one in own if name in ("page_file", "environment")}}
+            text = _ruled(text, key, wanted, act)
             style = {place for place in first if place[0] == "references"} - places.keys()
             places |= {("confirmed", key): wanted.get("confirmed"),
                        ("no_rule", key): wanted.get("no_rule")}  # fmt: skip
@@ -25562,6 +25578,10 @@ def _a_comment_beside_a_rule_goes_with_it(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(journal_write, "comments_in", lambda *_given: [])
 
 
+def _a_box_is_written_without_what_is_its_own(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_write, "_with_its_own", lambda box, _was: dict(box))
+
+
 def _a_rule_is_written_with_the_endings_of_this_computer(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(paper_edit, "_line_break", lambda text: "\n")
 
@@ -25572,6 +25592,50 @@ def _a_profile_is_written_again_for_one_rule(patch: pytest.MonkeyPatch) -> None:
     real = journal_write.with_rule
     patch.setattr(journal_write, "with_rule", lambda text, key, **wanted: yaml.safe_dump(
         yaml.safe_load(real(text, key, **wanted)), sort_keys=False))  # fmt: skip
+
+
+@holds(40, other_units())
+def test_a_length_in_another_unit_is_that_of_the_profile(said: list[dict[str, Any]]) -> None:
+    """A number in another unit than its rule's states the one the profile has, and no other: nor
+    the number as it is typed."""
+    for one in said:
+        if one["value"] is not None:
+            assert journal_quotes_gate.says_number(one["key"], one["text"], one["value"]), one
+        for other in one["others"]:
+            assert not journal_quotes_gate.says_number(one["key"], one["text"], other), (one, other)
+
+
+def _a_length_is_read_in_one_unit(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_IN", {"mm": {"inch": ((), 0)}})
+
+
+def _a_length_is_any_number_near_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_IN", {
+        unit: {other: (ways, 12.0) for other, (ways, _near) in others.items()}
+        for unit, others in journal_quotes_gate._IN.items()})  # fmt: skip
+
+
+def _a_number_is_the_rule_s_whatever_its_unit(patch: pytest.MonkeyPatch) -> None:
+    real = journal_quotes_gate._without
+    patch.setattr(journal_quotes_gate, "_without", lambda written, each, text, value: (
+        text, real(written, each, text, value)[1]))  # fmt: skip
+
+
+def _a_part_of_an_inch_is_a_number_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_PART", re.compile(r"(?!)"))
+
+
+def _thousands_set_off_are_a_part_of_one(patch: pytest.MonkeyPatch) -> None:
+    plain = r"(?<![0-9.,])[0-9]{1,5}(?:[.,][0-9]{1,3})?"
+    numbers = journal_quotes_gate._NUMBERS.replace(journal_quotes_gate._PLAIN_NUMBER, plain)
+    patch.setattr(journal_quotes_gate, "_NUMBERS", numbers)
+    patch.setattr(journal_quotes_gate, "_PLAIN_NUMBER", plain)
+    patch.setattr(journal_quotes_gate, "_SET_OFF", re.compile(r"(?!)"))
+
+
+def _a_unit_is_of_one_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_NUMBERS",
+                  rf"(?P<numbers>{journal_quotes_gate._PLAIN_NUMBER})")  # fmt: skip
 
 
 # ------------------------------------------------------------------- a suggested edit
@@ -26848,6 +26912,30 @@ def test_a_marked_up_copy_shows_each_change_where_it_was_made_and_reads_as_both_
             assert gone & came, lines
         else:
             assert any(holds_ in line for line in mine), (word, holds_, lines)
+
+
+@holds(40, words_set_otherwise())
+def test_each_word_that_came_back_set_otherwise_is_told_and_no_other(
+    drawn: tuple[str, str, list[tuple[str | None, str]]],
+) -> None:
+    """Set in one way more or less, or new and set so. Not a space, a run cut in two, a property
+    written as off, a word in the place of one set alike, or a new word set in no way."""
+    from xml.etree import ElementTree
+
+    from manuscript_guard import word_marks
+
+    sent, came, told = drawn
+    read = [word_marks._read(ElementTree.fromstring(one), {}) for one in (sent, came)]
+    assert [(one.was, one.now) for one in word_marks.differences(*read)] == told
+
+
+def _words_set_with(name: str, broken: object) -> Callable[[pytest.MonkeyPatch], None]:
+    def broken_so(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import word_marks
+
+        patch.setattr(word_marks, name, broken)
+
+    return broken_so
 
 
 @holds(20, figures_left_on())
@@ -44229,6 +44317,17 @@ BROKEN = {
             _a_rule_is_written_with_the_endings_of_this_computer),
            ("a journal's profile is written again for one rule",
             _a_profile_is_written_again_for_one_rule),
+           ("a box of a journal's is written without what is its own",
+            _a_box_is_written_without_what_is_its_own),
+       )},
+    **{case: (broken, test_a_length_in_another_unit_is_that_of_the_profile)
+       for case, broken in (
+           ("a length is read in the profile's unit alone", _a_length_is_read_in_one_unit),
+           ("a length in another unit is any number near it", _a_length_is_any_number_near_it),
+           ("a number is the rule's whatever its unit", _a_number_is_the_rule_s_whatever_its_unit),
+           ("a part of an inch is a number of its own", _a_part_of_an_inch_is_a_number_of_its_own),
+           ("thousands set off are a part of one", _thousands_set_off_are_a_part_of_one),
+           ("a unit is that of the number before it alone", _a_unit_is_of_one_number),
        )},
     **{case: (broken, test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name)
        for case, broken in _SIGNATURES_BROKEN.items()},
@@ -44695,6 +44794,16 @@ BROKEN = {
         _a_long_stretch_is_shown_by_its_ends,
         test_import_shows_each_change_whole_and_never_cuts_inside_a_citation,
     ),
+    **{case: (break_it, test_each_word_that_came_back_set_otherwise_is_told_and_no_other)
+       for case, break_it in (
+           ("a property written as off sets a word", _words_set_with("_OFF", frozenset())),
+           ("a raised word is read as any other", _words_set_with("_RAISED", {})),
+           ("a new word in italics is not told", _words_set_with(
+               "_around", lambda *given: frozenset(SET_IN_WORD))),
+           ("a word in the place of one set alike is told", _words_set_with(
+               "_around", lambda *given: frozenset())),
+           ("a space in bold is a word in bold", _words_set_with("_WORD", re.compile(r"\s|\S+"))),
+       )},  # fmt: skip
     "a figure Word left an identifier on is read as a paragraph": (
         _a_figure_with_an_identifier_is_a_paragraph,
         test_a_figure_is_read_as_one_whatever_identifier_word_left_on_it,

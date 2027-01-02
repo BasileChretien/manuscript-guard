@@ -183,7 +183,7 @@ SAID: dict[str, str] = {
     "sign --as Ada --finding DEPOSIT/custodian/medrxiv/preprint": "act",
     "build": "sends sends", "build --offline": "", "build --latex": "",
     "submit": "sends sends", "submit --offline": "", "submit --latex": "",
-    "submit --document a.docx": "",
+    "submit --document a.docx": "", "submit --made": "", "submit --made --json": "",
     "deposit --target zenodo --bundle release": "",
     "deposit --target zenodo --bundle release --reserve-doi": "sends terminal",
     "deposit --target zenodo --bundle release --reserve-doi --dry-run": "",

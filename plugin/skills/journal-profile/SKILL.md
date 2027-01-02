@@ -263,9 +263,9 @@ notes:
   - "Cover letter must name three suggested reviewers."
 ```
 
-`figures` comes from the journal's artwork guide, which is often a page of its own. Write
-only what it states, with the kind of figure each resolution is for. Where the guide gives
-one resolution for every figure, give it for each kind. A figure's own width and kind go in
+`figures` comes from the journal's artwork guide, often a page of its own. Write only what
+it states, quoted as `figures.<name>` once the guide is stored, with the kind of figure each
+resolution is for; one for every figure goes to each kind. A figure's own width and kind go in
 its `figures/<name>.guard.yaml` (`print_width_mm: 89`, `kind: line_art`); without them G4
 assumes the narrowest width and a halftone. Where the guide asks for each figure's
 alternative text, say whether it is required or requested (`alt_text`) and how many

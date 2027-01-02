@@ -51,7 +51,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
                "review-sending", "review-answer", "review-panel", "review-suggestions"),
     "reworded": (), "screen": (), "search": (),
     "setup": ("setup-questions", "setup-applied"), "sign": ("sign", "check"),
-    "submit": ("submit", "build", "check"), "trace": (),
+    "submit": ("submit", "build", "check", "submit-made"), "trace": (),
 }  # fmt: skip
 
 _PACKAGE = Path(__file__).resolve().parent.parent

@@ -14,7 +14,7 @@ import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from manuscript_guard import journal_confirm, journal_told
+from manuscript_guard import journal_blocks, journal_confirm, journal_told
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import cut
 from manuscript_guard.journal_confirm import MANUAL, NotSaid, Said
@@ -120,6 +120,8 @@ def _said(project: Project, done: Said) -> list[str]:
 
     word, value = done.word, value_said(done.value)
     where = done.path.relative_to(project.root).as_posix()
+    whole = journal_blocks.NAMED.get(done.key)
+    named = f"{done.key}, {whole}" if whole else done.key
     if done.key == MANUAL and done.value is None:
         return [f"{where}: took out of `manual`: {done.was}"]
     if done.key == MANUAL:
@@ -127,13 +129,12 @@ def _said(project: Project, done: Said) -> list[str]:
         return [*lines, "No name is kept with it: the corresponding author signs off the rules "
                         "under `manual` together."]  # fmt: skip
     if word is None:
-        lines = [f"{where}: {done.key} is open: "
+        lines = [f"{where}: {named} is open: "
                  + ("nobody has said anything of it" if done.written else "it was already")]
     elif done.state == NONE:
-        lines = [f"{where}: {done.key}: none on the journal's pages, says {word.by}, {word.on}"]
+        lines = [f"{where}: {named}: none on the journal's pages, says {word.by}, {word.on}"]
     else:
-        named = f"{done.key} {value}".rstrip()
-        lines = [f"{where}: {named}, confirmed by {word.by}, {word.on}"]
+        lines = [f"{where}: {f'{named} {value}'.rstrip()}, confirmed by {word.by}, {word.on}"]
     if not done.written and word is not None:
         lines[0] += "; nothing written, since it says so already"
     if done.quote:
@@ -290,7 +291,7 @@ def _valued(what: str, value: object) -> list[str]:
     if isinstance(value, dict):
         # What is asked of a statement is in its `why`.
         said = "; ".join(filter(None, (said, str(value.get("why") or ""))))
-        pattern = value.get("pattern")
+        pattern = value.get("pattern") or value.get("heading")
     lines = ["  " + what + cut(said)]
     return [*lines, "  The paper is searched for: " + cut(str(pattern))] if pattern else lines
 

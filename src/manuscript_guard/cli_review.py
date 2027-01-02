@@ -835,6 +835,7 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
     import tempfile
     from dataclasses import replace
 
+    from manuscript_guard import word_marks
     from manuscript_guard.build.document import OFFLINE, PLAIN, BuildError, abbreviations
     from manuscript_guard.gates.review import stamp_holds
     from manuscript_guard.merge import apply_plan, plan_import
@@ -1016,6 +1017,7 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
     mode, style, narrative = OFFLINE, None, None
+    as_cited = None  # How a live citation's field is read; None where there is none.
     if cited == LIVE_CITATIONS:
         # Each citation as the source writes it, on both sides: in the build compared with,
         # and in the returned document, each field read by what it cites.
@@ -1031,7 +1033,8 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
             ))  # fmt: skip
         else:
             try:
-                returned = read_blocks(edited, fields=recorded_citations(fields))
+                as_cited = recorded_citations(fields)
+                returned = read_blocks(edited, fields=as_cited)
             except RoundTripError as exc:
                 print(f"manuscript-guard: {exc}", file=sys.stderr)
                 return 2
@@ -1084,6 +1087,7 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
             )
             return 2
         sent = read_blocks(reference)
+        sent_as_set = word_marks.texts(reference)
         heading_note = _built_heading_note(reference, edited)
         # The marked build is this command's own, not a document anyone sent, and a failure
         # to read it once stopped the import of every paragraph over a file the author had
@@ -1232,13 +1236,23 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
     threads = _threads(project, edited, {name: name for name in trusted} | dict(followed), ours)
     unread = threads is None
     threads = threads or []
+    # Where the text changed since the document was sent, its author may have set words otherwise,
+    # and a co-author would be said to have.
+    # Nor is a paragraph that is gone compared with the one its identifier slid onto.
+    set_otherwise = [] if stale else word_marks.compared(
+        sent_as_set, word_marks.texts(edited, as_cited), named=now_named,
+        known=set(known) - set(plan.gone))  # fmt: skip
+    not_looked = import_told.note(
+        f"Whether words of {edited.name} were put in bold, italics or the like was not looked "
+        f"at, since the text has changed since it was built.") if stale else ""  # fmt: skip
     if args.apply:
         still()
-    if plan.empty and not threads and not strangers and not unaccounted and not unread:
+    nothing = plan.empty and not set_otherwise
+    if nothing and not threads and not strangers and not unaccounted and not unread:
         what = "supplement" if supplementary else "manuscript"
         print(f"nothing came back: the document matches the {what} on disk.")
-        if unexamined:
-            print(f"  {unexamined}")
+        for part in filter(None, (unexamined, not_looked)):
+            print(f"  {part}")
         _answer_suggestions(project, decided, {}, applying=args.apply, named=now_named)
         return 0
 
@@ -1249,7 +1263,8 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
     # Identifiers Word left on a figure or an equation: see `docxtext.Block.stranded`.
     stranded = {n: b.stranded for b in renamed if b.stranded for n in b.names}
     import_told.planned(project, known, plan, found=found, sent=as_sent,
-                        followed=followed.values(), stranded=stranded)  # fmt: skip
+                        followed=followed.values(), stranded=stranded,
+                        set_otherwise=set_otherwise)  # fmt: skip
     if args.apply:
         # Before the report, which says what is merged: where the text has changed since it was
         # read, nothing is, and none of these comments is filed. Run again, it does both.
@@ -1263,6 +1278,9 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
         stranded=stranded,
         sent=as_sent,
     )
+    _report_set_otherwise(project, known, set_otherwise)
+    if not_looked:
+        print(f"\n{not_looked}")
     if not records_moves(edited):
         print(import_told.note(
             f"\n{edited.name} was built before manuscript-guard let Word record moves: its "
@@ -1304,6 +1322,7 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
         or plan.vanished
         or plan.reordered
         or plan.held_back
+        or set_otherwise
     ) or (not args.apply and bool(plan.moved or plan.merged))
     # A paragraph not compared is not applied either, nor a comment that could not be filed.
     return 1 if outstanding or strangers or unaccounted or not filed or unread else 0
@@ -1741,6 +1760,20 @@ def _report_plan(
         print(f"\ndeleted in Word, left in place here: {known[name][1].strip()[:110]}")
         print(f"    {WHY[import_told.DELETED]}")
         left_on(name)
+
+
+def _report_set_otherwise(project, known: dict, places) -> None:
+    """Say which words came back in bold, italics or the like, or without it."""
+    if not places:
+        return
+    print(f"\n{len(places)} place(s) came back in other bold, italics or the like:")
+    for one in places:
+        place = import_told.place_of(project, known, one.paragraph)
+        print(f"  {place}" if place else "  in text without an identifier")
+        for mark, words in (("-", one.was), ("+", one.now)):
+            if words is not None:
+                print(f"    {mark} {printable(words)}")
+    print(f"    {import_told.WHY[import_told.FORMATTING]}")
 
 
 def _seeded(

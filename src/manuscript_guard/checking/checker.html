@@ -1212,19 +1212,21 @@ let APPROVAL = null;
 // It is read again before anything goes by it, since another tab of this page may have changed it. One
 // taken back is kept as that, so where nothing is kept, nothing was taken back: the browser's data were
 // cleared, and this page's own stands while it is open. So it does where a change could not be kept.
+// `heard` is what the browser says another tab kept: where that has been cleared since, it is the last
+// word all the same.
 let APPROVAL_KEPT = true;
-function freshApproval() {
+function freshApproval(heard) {
   if (!APPROVES || !APPROVAL_KEPT) return;
   let kept = null;
-  try { kept = JSON.parse(localStorage.getItem(APPROVED_KEY)); } catch (e) { return; }
+  try { kept = JSON.parse(localStorage.getItem(APPROVED_KEY) || heard || null); } catch (e) { return; }
   if (!kept || kept.version !== VERSION || typeof kept.at !== "string") return;
   APPROVAL = { version: VERSION, at: kept.at, saved: kept.saved === true, back: kept.back === true,
-    filed: kept.filed === true };
+    filed: kept.filed === true || (!!APPROVAL && APPROVAL.filed) };
 }
 freshApproval();
 window.addEventListener("storage", (e) => {
   if (e.key !== APPROVED_KEY && e.key !== null) return;
-  freshApproval();
+  freshApproval(e.newValue);
   showApproval();
 });
 function approved() { return !!APPROVAL && !APPROVAL.back; }
@@ -1234,7 +1236,15 @@ function keepApproval() {
   try {
     localStorage.setItem(APPROVED_KEY, JSON.stringify(APPROVAL));
     APPROVAL_KEPT = true;
-  } catch (e) { APPROVAL_KEPT = false; }
+  } catch (e) {
+    APPROVAL_KEPT = false;
+    // What is kept is of before this change. Where it is an approval since taken back, it must not be
+    // there when the page is opened again; one taken back before says still that a file holds it.
+    try {
+      const kept = JSON.parse(localStorage.getItem(APPROVED_KEY));
+      if (APPROVAL.back && kept && !kept.back) localStorage.removeItem(APPROVED_KEY);
+    } catch (e) { /* It can be neither read nor removed. */ }
+  }
 }
 function approvalSaved() {
   if (approved() && !APPROVAL.saved) {

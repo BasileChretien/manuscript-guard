@@ -12,13 +12,14 @@ from typing import TYPE_CHECKING
 from manuscript_guard import (
     cli_journal_confirm,
     cli_journal_propose,
+    journal_blocks,
     journal_pages,
     journal_told,
 )
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import cut
 from manuscript_guard.gates.journal_quotes import AnotherPageStored, PageRefused
-from manuscript_guard.journal_rules import CONFIRMED, OPEN, PROPOSED, Proposed, Rule, read
+from manuscript_guard.journal_rules import CONFIRMED, NONE, OPEN, PROPOSED, Proposed, Rule, read
 from manuscript_guard.journal_told import Told
 from manuscript_guard.literature.sources import UnreadableSource
 from manuscript_guard.text.shown import printable
@@ -164,25 +165,44 @@ def show_rules(project: Project, args: argparse.Namespace, told: Told) -> int:
     confirmed = sum(rule.state == CONFIRMED for rule in asked)
     print(f"\n{profile.slug} states {len(stated)} rule(s), {confirmed} of them confirmed by a "
           "person")  # fmt: skip
+    of_blocks = {rule.word.of: rule.word for rule in asked
+                 if rule.word is not None and rule.state == NONE and rule.word.of}  # fmt: skip
     for rule in asked:
+        if rule.word is not None and rule.word in of_blocks.values():
+            continue
         if rule.state != PROPOSED:
             print("  ".join(("", f"{rule.state:<11}", rule.key, *_detail(rule))).rstrip())
         for one in rule.proposals:
             print(_proposed_line(rule.key, one))
+    for block, word in of_blocks.items():
+        print(printable(f"  {NONE:<11}  {block}, {journal_blocks.NAMED[block]}  "
+                        f"({word.by}, {word.on})"))  # fmt: skip
     for one in found.for_manual:
         print(_proposed_line(cli_journal_confirm.MANUAL, one))
     beside = [rule.key for rule in rules if not rule.asked]
     if beside:
         print(f"  not asked about: {', '.join(beside)}")
-    still = [rule.key for rule in rules if rule.asked and rule.state == OPEN]
-    if still:
-        print(f"  nobody has said anything of: {', '.join(still)}")
+    for line in _still_open([rule.key for rule in rules if rule.asked and rule.state == OPEN]):
+        print(line)
     if found.readings:
         print("  models read the pages, and what they propose holds the paper to nothing until a "
               "person confirms it:")  # fmt: skip
         for line in readings_said(project, found.readings):
             print(printable(line))
     return 0
+
+
+def _still_open(keys: Sequence[str]) -> list[str]:
+    """The rules nobody has said anything of: those of the paper's own text on a line, and those of
+    each block on one of its own, by what follows the block's name."""
+    own = [key for key in keys if journal_blocks.block_of(key) is None]
+    lines = [f"  nobody has said anything of: {', '.join(own)}"] if own else []
+    for block, named in journal_blocks.NAMED.items():
+        of_it = [key.partition(".")[2] for key in keys if journal_blocks.block_of(key) == block]
+        if of_it:
+            opens = "nor of" if lines else "nobody has said anything of"
+            lines.append(f"  {opens} {named}, {block}: {', '.join(of_it)}")
+    return lines
 
 
 def _proposed_line(key: str, one: Proposed) -> str:
@@ -230,7 +250,8 @@ def value_said(value: object) -> str:
     elif isinstance(value, dict):
         # A statement's pattern is for a program; of the style, its name and whether it numbers.
         numbered = {True: "numbered", False: "not numbered"}.get(value.get("numbered"))
-        said = ", ".join(str(one) for one in (value.get("style_name"), numbered) if one)
+        said = journal_blocks.said(value) or ", ".join(
+            str(one) for one in (value.get("style_name"), numbered) if one)  # fmt: skip
     elif value is not None:
         said = str(value)
     return said

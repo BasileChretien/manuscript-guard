@@ -3,6 +3,10 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **`import` said that nothing had come back where a co-author had only changed how words are set
+  (2027-01-02).** It reads Word's text as plain, so a species name put in italics was dropped, and
+  where that was the only change the answer was "nothing came back", with exit status 0. Each place is
+  listed now, as the source would write it. Found with a document that Word itself had saved.
 - **`import --json` said nothing of what the document hides from its reader (2027-01-01).** It went
   to standard error alone, so a page that showed what a Word file brings had to run `screen --json`
   beside it. `screened` has it now, as `checker import` has it of a file of answers.

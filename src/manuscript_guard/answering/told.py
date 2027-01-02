@@ -74,14 +74,15 @@ def document(project: Project, *, submission: bool, status: int | None = None,
              letter: Letter | None = None) -> dict[str, Any]:  # fmt: skip
     """The rounds as `respond --json` says them. `status` is the exit status of the command,
     where it did more than read; read alone, it is 1 where `check` fails on a round, at this
-    stage, or with no round. `submission` holds the rounds to one, whatever the paper's stage."""
+    stage, or with no round. `submission` holds the rounds to one, whatever the paper's stage. A
+    round whose own files cannot be read is told as not readable, beside the others."""
     numbers = reply_reader(project)
     # Before the notes are read: of a file changed since, the digest is not the one it has.
     digests = {path: _digest(path) for _number, path in rounds_of(project)}
     # Read as at submission, which says which findings refuse a point; shown as asked.
     read = [(one, [replace(point, written=point.written.merge(numbers(one, point)))
                    for point in one.points])
-            for one in read_rounds(project, FAIL)]  # fmt: skip
+            for one in read_rounds(project, FAIL, each=True)]  # fmt: skip
     found = [finding for one, points in read
              for report in (one.report, *(point.report for point in points))
              for finding in report.findings]  # fmt: skip
@@ -129,7 +130,8 @@ def _digest(path: Path) -> str | None:
 
 def _before_submission(finding: Finding, read: RoundRead) -> Finding:
     """A finding read as at submission, as G13 gives it before one: a warning, but where the
-    note is no round (`read.document`). The stage says what becomes of any other failure."""
+    note is no round or cannot be read (`read.document`). The stage says what becomes of any other
+    failure."""
     held_back = finding.gate == GATE and read.document is not None and finding.severity == FAIL
     return replace(finding, severity=WARN) if held_back else finding
 
@@ -155,7 +157,7 @@ def _round(
     from manuscript_guard.markedup.rounds import sent_copy
     from manuscript_guard.sent_copy import folder_of, keeps_text, opened_from
 
-    held = read.document or {}
+    held = read.document or read.note or {}
     folder = folder_of(project, read.number)
     paper = sent_copy(project, read.number)
     own = _taken(read.report, said)

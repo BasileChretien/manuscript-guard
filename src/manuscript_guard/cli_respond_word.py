@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from manuscript_guard.contracts import load_project
+from manuscript_guard.contracts._schema import ContractError
 
 if TYPE_CHECKING:
     from manuscript_guard.answering.told import Letter
@@ -39,7 +40,12 @@ def cmd_word(args: argparse.Namespace, respond: Callable[[argparse.Namespace], i
 
     stopped: BuildError | None = None
     with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
-        status = respond(args)
+        try:
+            status = respond(args)
+        except ContractError as exc:
+            # A round that cannot be read is told with the others, or ends the command below.
+            print(f"manuscript-guard: {exc}", file=sys.stderr)
+            status = 2
         project, _ = load_project(args.path)
         said = told.document(project, submission=args.submission)
         output = project.path("build") / response.DOCUMENT

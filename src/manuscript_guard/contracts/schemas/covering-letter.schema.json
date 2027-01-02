@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://manuscript-guard.org/schemas/covering-letter/1",
   "title": "manuscript-guard covering-letter --json",
-  "description": "What `manuscript-guard covering-letter --json` prints on every exit but a command line or a project it could not read: which file the covering letter of the next submission is, whether it is there, what the journal asks of it, and what in it would stop the submission. Its sentences go to standard error.",
+  "description": "What `manuscript-guard covering-letter --json` prints on every exit but a command line or a project it could not read (of a letter it has begun it is printed all the same, with `unread`): which file the covering letter of the next submission is, whether it is there, what the journal asks of it, and what in it would stop the submission. Its sentences go to standard error.",
   "type": "object",
   "required": [
     "schema",
@@ -10,6 +10,7 @@
     "letter",
     "asks",
     "error",
+    "unread",
     "findings"
   ],
   "additionalProperties": false,
@@ -125,6 +126,10 @@
           }
         }
       ]
+    },
+    "unread": {
+      "description": "Why what is in a letter just begun was not looked at, such as a file of results that cannot be parsed, or null. `findings` is then empty, and says nothing of the letter.",
+      "oneOf": [{ "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text" }, { "type": "null" }]
     },
     "findings": {
       "description": "What is found in the letter, as `check` finds it at submission, whatever the paper's stage.",

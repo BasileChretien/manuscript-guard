@@ -9,9 +9,10 @@ from pathlib import Path
 
 from manuscript_guard import covering_letter, covering_told
 from manuscript_guard.contracts import load_namespace, load_project
+from manuscript_guard.contracts._schema import ContractError
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.covering_letter import Letter
-from manuscript_guard.findings import Report
+from manuscript_guard.findings import Report, lines_withheld
 from manuscript_guard.policy import SUBMISSION, apply_stage
 
 
@@ -22,6 +23,7 @@ def cmd_covering_letter(args: argparse.Namespace) -> int:
     with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
         project, _ = load_project(args.path)
         letter, error, report = covering_letter.of(project), None, Report()
+        unread: str | None = None
         if args.begin:
             try:
                 letter = covering_letter.begin(project)
@@ -32,14 +34,21 @@ def cmd_covering_letter(args: argparse.Namespace) -> int:
             error = ("none", _none(project, letter))
             print(error[1])
         if error is None and letter is not None:
-            report = _read(project)
+            try:
+                report = _read(project)
+            except ContractError as exc:
+                if not args.begin:
+                    raise
+                unread = lines_withheld(str(exc).strip())  # the letter is there all the same
             _said(project, letter, report, begun=args.begin)
+            if unread is not None:
+                print(f"What is in the letter was not looked at: {unread}")
         status = (0 if error is None else 2) if args.begin else int(
             error is not None or not report.ok)  # fmt: skip
     if args.json:
         print(covering_told.as_json(covering_told.document(
             project, letter, report, status=status, begun=args.begin and error is None,
-            error=error)))  # fmt: skip
+            error=error, unread=unread)))  # fmt: skip
     return status
 
 

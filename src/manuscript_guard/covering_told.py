@@ -23,9 +23,10 @@ ERRORS = ("none", "there", "no-journal", "no-file")
 
 def document(
     project: Project, letter: Letter | None, report: Report, *, status: int, begun: bool = False,
-    error: tuple[str, str] | None = None,
+    error: tuple[str, str] | None = None, unread: str | None = None,
 ) -> dict[str, Any]:  # fmt: skip
-    """The letter as `covering-letter --json` says it, once the command has ended."""
+    """The letter as `covering-letter --json` says it, once the command has ended. `unread` is why
+    what is in a letter just begun was not looked at."""
     found = json.loads(report.to_json(stage=SUBMISSION))
     return {
         "schema": SCHEMA,
@@ -36,6 +37,7 @@ def document(
         },
         "asks": [{"rule": rule, "quote": quote} for rule, quote in (letter.asks if letter else ())],
         "error": None if error is None else {"code": error[0], "says": error[1]},
+        "unread": unread,
         "findings": found["findings"],
     }  # fmt: skip
 

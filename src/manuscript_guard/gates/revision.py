@@ -42,7 +42,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from manuscript_guard.contracts._schema import read_structured, read_text, validate
+from manuscript_guard.contracts._schema import (
+    ContractError,
+    Unreadable,
+    read_structured,
+    read_text,
+    validate,
+)
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut, merge_all
 from manuscript_guard.gates.as_sent import NEW, OLD, UNSURE, Newness
@@ -58,6 +64,7 @@ from manuscript_guard.sent_copy import (
     differences,
     file_as_sent,
     file_texts,
+    folder_of,
     opened_from,
     quoted_from,
 )
@@ -114,14 +121,16 @@ class PointRead:
 @dataclass(frozen=True)
 class RoundRead:
     """One round, with what is found of it and of no point: of the shape of its note, and of
-    the copy it keeps. `document` is None where the note is not of that shape, and no point of
-    it is then read."""
+    the copy it keeps. `document` is None where the note is not of that shape, or cannot be read
+    (`read_rounds`), and no point of it is then read. `note` is then the note, where it is one and
+    the copy beside it cannot be read."""
 
     number: int
     path: Path
     document: dict | None
     report: Report
     points: tuple[PointRead, ...] = ()
+    note: dict | None = None
 
 
 def signables(project: Project) -> list[Any]:
@@ -133,13 +142,47 @@ def signables(project: Project) -> list[Any]:
 
 
 @texts_once()
-def read_rounds(project: Project, severity: str, seen: dict | None = None) -> list[RoundRead]:
-    """Each round of the project, read, its findings at `severity`."""
+def read_rounds(
+    project: Project, severity: str, seen: dict | None = None, *, each: bool = False
+) -> list[RoundRead]:
+    """Each round of the project, read, its findings at `severity`. One whose note or copy cannot
+    be read stops the reading, as it stops the gate; with `each` it is a round of which nothing
+    is read, with the finding `check` gives for it, and the others are read."""
     current = file_digests(project)
     # What `_anchor_unchanged` reads the manuscript for, read once for every point.
     seen = {} if seen is None else seen
-    return [_read_round(project, number, path, severity, current, seen)
+    read = _read_or_said if each else _read_round
+    return [read(project, number, path, severity, current, seen)
             for number, path in rounds(project)]  # fmt: skip
+
+
+def _read_or_said(
+    project: Project, number: int, path: Path, severity: str, current: dict, seen: dict
+) -> RoundRead:
+    """One round, or that a file of its own cannot be read. A file of the paper's is no fault of
+    the round, and one the system does not give, as while another program holds it, may be read
+    the next time: these are raised."""
+    from manuscript_guard.running import guarded
+
+    note = None
+    try:
+        note = read_structured(path)
+    except ContractError as exc:
+        why = exc
+    else:
+        try:
+            return _read_round(project, number, path, severity, current, seen)
+        except Unreadable as exc:
+            if not exc.path.is_relative_to(folder_of(project, number)):
+                raise
+            why = exc
+    if isinstance(why.__cause__, OSError):
+        raise why
+
+    def stopped() -> Report:
+        raise why
+
+    return RoundRead(number, path, None, guarded(GATE, stopped), note=note)
 
 
 def _read_round(

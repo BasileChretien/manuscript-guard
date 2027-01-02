@@ -1444,6 +1444,10 @@ nothing.
 - Of each figure: its `files`, one to a format, of which a page shows one it can (a browser shows no
   PDF or TIFF as a picture); its `legend` and its alternative text (`alt`), with the values as they
   print; and `state`, which says whether somebody has read it as it is now.
+- `outside` is true of a picture that the paper takes from outside the project's folder. Its `file`
+  is then its name alone, and so are its other files, which lie beside it. **Show no file of that
+  name from the project: it is another picture.** Say that the picture is outside, and file no
+  reading of it, since nobody was shown it.
 - `reading` is what the record holds: who, when, their verdict, what they saw under each question,
   and what they raised, with the words of the paper the author answered with. Where `state` is
   `stale` it is of an earlier picture: show it as that, and ask for a new one.

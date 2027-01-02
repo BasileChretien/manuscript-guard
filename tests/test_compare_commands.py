@@ -20,7 +20,12 @@ from manuscript_guard.cli import main
 from manuscript_guard.comparing import differences, letters
 from manuscript_guard.comparing.commands import left_out_said
 from manuscript_guard.comparing.report import compare, render
-from manuscript_guard.comparing.versions import latex_text, read_for_a_model, read_version
+from manuscript_guard.comparing.versions import (
+    Unreadable,
+    latex_text,
+    read_for_a_model,
+    read_version,
+)
 from manuscript_guard.text.latex.defined import Commands
 
 
@@ -485,3 +490,229 @@ def test_a_command_no_file_of_the_paper_defines_is_not_seen(
     one, two = both(tmp_path, (preamble.replace("NUMBER", "412"), old),
                     (preamble.replace("NUMBER", "421"), new))  # fmt: skip
     assert differences.sections(one, two)[0].code == "section-same"
+
+
+def of_the_results(tmp_path: Path, old: tuple[str, str], new: tuple[str, str]) -> tuple[str, list]:
+    """The code of the Results of two papers, and what is said of their commands."""
+    was, now = both(tmp_path, old, new)
+    (code,) = [one.code for one in differences.sections(was, now) if "'Results'" in one.message]
+    return code, said(differences.commands(was, now))
+
+
+TWICE = "!newcommand{!total}{412}!renewcommand{!total}{421}"
+REV = "!newcommand{!rev}[1]"
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    (("", "Adults (412) came."), (REV + "{!textcolor{red}{#1}}", "Adults (!rev{412}) came.")),
+    ((REV + "{!hl{#1}}", "We saw !rev{412} adults."), ("", "We saw 412 adults.")),
+    ((REV + "{!colorbox{red}{#1}}", "We saw !rev{412} adults."), ("", "We saw 412 adults.")),
+    (("!newcommand{!total}{412}", COUNTED),
+     ("!newcommand{!all}{412}", "We counted !all{} adults.")),
+    (("!newcommand{!n}[1]{#1 of 9}", "We saw !n{4}."),
+     ("!newcommand{!m}[1]{#1 of 9}", "We saw !m{4}.")),
+    (("", "So.\n![r=1.42!]\nIt ends."), ("", "So.\n![\nr = 1.42\n!]\nIt ends.")),
+    (("", "So.\n![!alpha x=1!]\nIt ends."), ("", "So.\n![!alpha  x = 1!]\nIt ends.")),
+    (("!newcommand{!total}{412}", COUNTED),
+     ("!newcommand{!total}{412}!providecommand{!total}{412}", COUNTED)),
+], ids=["a colour in brackets", "a highlight", "a box of colour", "another name",
+        "another name round an argument", "a formula's spaces", "a name's space",
+        "twice alike"])  # fmt: skip
+def test_an_ordinary_revision_that_prints_the_same_is_the_same(
+    old: tuple[str, str], new: tuple[str, str], tmp_path: Path
+) -> None:
+    assert of_the_results(tmp_path, old, new) == ("section-same", [])
+
+
+@pytest.mark.parametrize(("old", "new", "fact"), [
+    ("!newcommand{!total}{!#1}", "!newcommand{!total}{!#2}",
+     "!total prints '!#1' in v1 and '!#2' in v2"),
+    ("!newcommand{!total}{10!textsuperscript{3}}", "!newcommand{!total}{103}",
+     "!total is defined as '10!textsuperscript{3}' in v1 and prints '103' in v2"),
+    (TWICE, TWICE + "!renewcommand{!total}{412}",
+     "!total is defined more than once, the last time as '421' in v1 and as '412' in v2"),
+    (TWICE, "!newcommand{!total}{421}" + TWICE,
+     "!total is defined as '412' or '421' in both versions, in another order"),
+    ("!newcommand{!a}{1}!newcommand{!b}{2}!let!total!a",
+     "!newcommand{!a}{1}!newcommand{!b}{2}!let!total!b",
+     "!total is defined as '!a' in v1 and as '!b' in v2"),
+    ("!newcommand{!n}{!fancy{4}}!newcommand{!total}{!n}",
+     "!newcommand{!n}{!fancy{4}}!newcommand{!total}{4}",
+     "!total is defined as '!n' in v1 and prints '4' in v2"),
+], ids=["a number sign", "a power", "the last one in force", "another order", "another alias",
+        "one that did not change"])  # fmt: skip
+def test_a_change_is_said_once_and_as_it_is(
+    old: str, new: str, fact: str, tmp_path: Path
+) -> None:
+    code, facts = of_the_results(tmp_path, (old, COUNTED), (new, COUNTED))
+    assert (code, facts) == ("section-command", [tex(fact)])
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    ("!text{if not}", "!text{ifnot}"), ("x! y", "x y"), ("!beta x", "!alpha x"),
+])  # fmt: skip
+def test_a_space_that_prints_in_a_formula_counts(old: str, new: str, tmp_path: Path) -> None:
+    found = [("", f"So.\n![{one}!]\nIt ends.") for one in (old, new)]
+    assert of_the_results(tmp_path, *found) == ("section-formula", [])
+
+
+def test_a_file_whose_first_definition_never_closes_holds_no_text(tmp_path: Path) -> None:
+    with pytest.raises(Unreadable, match="holds no text to compare"):
+        read_version(paper(tmp_path, "!newcommand{!total}{4", COUNTED))
+
+
+def test_a_switch_is_not_followed(tmp_path: Path) -> None:
+    """Known gaps: which of two definitions a switch of the preamble chooses."""
+    chosen = "!iffinal!newcommand{!total}{412}!else!newcommand{!total}{421}!fi"
+    found = [(f"!newif!iffinal{one}{chosen}", COUNTED) for one in ("!finaltrue", "!finalfalse")]
+    assert of_the_results(tmp_path, *found) == ("section-same", [])
+
+
+@pytest.mark.parametrize("body", [
+    "They took !SI{5}{!dose} each.", "They took !qty{5}{!dose} (daily).",
+    "It is in !si{!dose} here.", "It was !SIrange{5}{6}{!per{!dose}} then.",
+])  # fmt: skip
+def test_a_command_in_a_unit_counts(body: str, tmp_path: Path) -> None:
+    """The reader leaves a unit out: mg read the same as the microgram."""
+    old, new = [(f"!usepackage{{siunitx}}!newcommand{{!dose}}{{{one}!gram}}", body)
+                for one in ("!milli", "!micro")]  # fmt: skip
+    assert of_the_results(tmp_path, old, new) == ("section-command", [tex(
+        "!dose is defined as '!milli!gram' in v1 and as '!micro!gram' in v2")])
+    version = read_version(tmp_path / "v1" / "main.tex")
+    assert version.left_out == ("dose",)
+    assert latex_text(tmp_path / "v1" / "main.tex")[0] == version.text
+    assert tex("!dose") in read_for_a_model(tmp_path / "v1" / "main.tex").text
+
+
+def test_an_option_of_a_unit_s_command_is_none_of_its_words(tmp_path: Path) -> None:
+    old, new = [("!usepackage{siunitx}!newcommand{!how}{" + one + "}",
+                 "They took !SI[per-mode=!how]{5}{mg}.") for one in ("symbol", "fraction")]
+    assert of_the_results(tmp_path, old, new) == ("section-same", [])
+
+
+@pytest.mark.parametrize("mark", [
+    "!textcolor{blue}{#1}", "{!color{blue}#1}", "{!color{blue} #1}", "!hl{#1}", "!ul{#1}",
+    "!uline{#1}", "!uwave{#1}", "!colorbox{yellow}{#1}", "!fbox{#1}", "!textbf{#1}",
+    "{!protect!color{blue}!uwave{#1}}", "!textcolor[rgb]{0,0,1}{#1}",
+    "!textcolor{blue}{!uline{#1}}",
+])  # fmt: skip
+def test_a_mark_taken_off_the_words_of_a_revision_is_no_change(mark: str, tmp_path: Path) -> None:
+    old = REV + f"{{{mark}}}", "We saw !rev{412} (!rev{of 500}) adults."
+    new = "", "We saw 412 (of 500) adults."
+    assert of_the_results(tmp_path, old, new) == ("section-same", [])
+    assert of_the_results(tmp_path, new, old) == ("section-same", [])
+
+
+@pytest.mark.parametrize(("mark", "code"), [
+    ("!textcolor{blue}{#1}", "section-same"), ("{!color{blue} #1}", "section-same"),
+    ("{!protect!color{blue}!uwave{#1}}", "section-same"),
+    ("!textbf{#1}", "section-formula"), ("!underline{#1}", "section-formula"),
+])  # fmt: skip
+def test_a_colour_changes_no_symbol_of_a_formula_and_a_bold_letter_is_another(
+    mark: str, code: str, tmp_path: Path
+) -> None:
+    old, new = [(REV + f"{{{mark}}}!newcommand{{!blue}}{{!color{{blue}}}}", f"So.\n![{one}!]\n.")
+                for one in ("{!blue a}!rev{r}^!alpha!rev{!beta}x = !rev{1.42}",
+                            "a r^!alpha!beta x = 1.42")]  # fmt: skip
+    assert of_the_results(tmp_path, old, new) == (code, [])
+    assert of_the_results(tmp_path, new, old) == (code, [])
+
+
+def test_words_struck_out_are_not_read_as_words_that_stand(tmp_path: Path) -> None:
+    """A line through a word takes it back, so taking the line away is a change."""
+    old, new = (REV + "{!sout{#1}}", "We saw !rev{412} adults."), ("", "We saw 412 adults.")
+    assert of_the_results(tmp_path, old, new)[0] == "section-command"
+
+
+@pytest.mark.parametrize(("old", "new", "code"), [
+    ("{!color{red} r = 1.42}", "r=1.42", "section-same"),
+    ("r = {!color{red}1.42}", "r = 1.42", "section-same"),
+    ("!frac{!color{red}1}{2}", "!frac{1}{2}", "section-same"),
+    ("!textcolor{red}{x+y}^2", "{x+y}^2", "section-same"),
+    ("!textcolor{red}{x+y}^2", "x+y^2", "section-formula"),
+    ("!textcolor{red}{12.5}^2", "12.5^2", "section-same"),
+    ("!frac{!textcolor{red}{1}}{2}", "!frac{1}{3}", "section-formula"),
+    ("a !! b", "a!!b", "section-same"),
+    ("a! b", "ab", "section-formula"),
+], ids=ascii)  # fmt: skip
+def test_what_prints_nothing_in_a_formula_is_no_change(
+    old: str, new: str, code: str, tmp_path: Path
+) -> None:
+    found = [("", f"So.\n![{one}!]\nIt ends.") for one in (old, new)]
+    assert of_the_results(tmp_path, *found) == (code, [])
+
+
+NAMED = ("!newcommand{!total}{412}", "!newcommand{!all}{412}")
+
+
+def test_another_name_in_a_table_a_caption_and_a_formula_is_no_change(tmp_path: Path) -> None:
+    body = ("As !ref{tab:a} says.\n!begin{table}!caption{Of NAME{} adults}!label{tab:a}\n"
+            "!begin{tabular}{ll}Arm & Adults!! One & NAME!! Two & 9!!!end{tabular}!end{table}\n"
+            "!begin{figure}!caption{Where NAME{} live}!label{fig:a}!end{figure}\n"
+            "![ n = NAME !]\nIt ends.")  # fmt: skip
+    old, new = both(tmp_path, *((preamble, body.replace("NAME", name)) for preamble, name in
+                                zip(NAMED, ("!total", "!all"), strict=True)))  # fmt: skip
+    found = [*differences.sections(old, new), *differences.tables(old, new),
+             *differences.figures(old, new), *differences.commands(old, new)]
+    assert {one.code for one in found} == {"section-same", "table-same", "figure-same"}
+
+
+def test_a_command_that_changed_in_a_formula_is_the_one_thing_said_of_it(tmp_path: Path) -> None:
+    old, new = both(tmp_path, ("!newcommand{!total}{412}", "So,\n![ n = !total !]\nas said."),
+                    ("!newcommand{!total}{421}", "So,\n![n=!total!]\nas\nsaid."))  # fmt: skip
+    section = differences.sections(old, new)[0]
+    assert section.code == "section-command"
+    assert section.message.endswith(
+        tex("the same words in both versions, but what !total stands for in it is not the same"))
+
+
+def test_a_command_moved_past_a_formula_is_told(tmp_path: Path) -> None:
+    define, formula = "!newcommand{!total}{412}", "\n![ r = 1.42 !]\n"
+    old, new = ((define, f"So, {one} it is.") for one in
+                (f"!total{{}}{formula}", f"{formula}!total{{}}"))  # fmt: skip
+    assert of_the_results(tmp_path, old, new) == ("section-formula", [])
+
+
+def test_another_name_hides_no_command_that_changed(tmp_path: Path) -> None:
+    """One has another name, and the other, which is not read exactly, stands for something else."""
+    body = "We counted NAME{} adults at !site{}."
+    old, new = [(f"{preamble}!newcommand{{!site}}{{!fancy{{{at}}}}}", body.replace("NAME", name))
+                for preamble, name, at in zip(NAMED, ("!total", "!all"), "56", strict=True)]
+    was, now = both(tmp_path, old, new)
+    section = differences.sections(was, now)[0]
+    assert section.code == "section-command"
+    assert section.message.endswith(tex("but what !site stands for in it is not the same"))
+    assert said(differences.commands(was, now)) == [
+        tex("!site is defined as '!fancy{5}' in v1 and as '!fancy{6}' in v2")]
+
+
+def test_another_name_for_what_is_not_read_exactly_is_no_change(tmp_path: Path) -> None:
+    """Defined alike, it prints alike; unless what it uses was defined otherwise."""
+    use, body = "We counted NAME{} adults.", "{!fancy{!n}}"
+    for number, code in (("412", "section-same"), ("421", "section-command")):
+        old, new = [(f"!newcommand{{!n}}{{{each}}}!newcommand{{{name}}}{body}",
+                     use.replace("NAME", name))
+                    for each, name in (("412", "!total"), (number, "!all"))]  # fmt: skip
+        assert of_the_results(tmp_path, old, new)[0] == code
+
+
+def test_one_that_prints_nothing_can_go(tmp_path: Path) -> None:
+    old, new = ("!newcommand{!later}{}", "We counted !later{} adults."), ("", "We counted adults.")
+    assert of_the_results(tmp_path, old, new) == ("section-same", [])
+
+
+def test_a_file_cut_anywhere_is_read_or_refused(tmp_path: Path) -> None:
+    """Saved half way, or sent cut: never an error of the tool's own."""
+    whole = paper(tmp_path, "!newcommand{!ci}[2]{(95!% CI #1 to #2)}!let!n!ci",
+                  "It was !ci{1}{2} $n$.\n![ n = !ci{1}{2} !]").read_text(encoding="utf-8")
+    full = read_version(tmp_path / "main.tex")
+    (tmp_path / "cut").mkdir()
+    for end in range(1, len(whole), 3):
+        cut = tmp_path / "cut" / "main.tex"
+        cut.write_text(whole[:end], encoding="utf-8", newline="\n")
+        try:
+            half = read_version(cut)
+        except Unreadable:
+            continue
+        differences.sections(half, full)
+        differences.commands(full, half)

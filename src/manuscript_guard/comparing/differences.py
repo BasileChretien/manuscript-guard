@@ -46,6 +46,7 @@ from manuscript_guard.gates.revision import as_quoted
 from manuscript_guard.keys import NONE, placed
 from manuscript_guard.reworded import NUMBER, Fact, facts
 from manuscript_guard.said import anded, in_turn, say
+from manuscript_guard.text.latex.defined import Commands
 
 GATE = "compare"
 SECTIONS = "Sections"
@@ -276,8 +277,8 @@ def _cells(name: str, was: Sequence[tuple[str, ...]], now: Sequence[tuple[str, .
             two = row[two_at] if two_at < len(row) else ""
             if " ".join(one.split()) != " ".join(two.split()):
                 one, two = repr(one), repr(two)
-            elif (one := _read_by_name(one)) != (two := _read_by_name(two)):
-                one, two = _quoted(one), _quoted(two)
+            elif _read_by_name(one) != _read_by_name(two) and _stands(one) != _stands(two):
+                one, two = _quoted(_read_by_name(one)), _quoted(_read_by_name(two))
             else:
                 continue
             said.append(say("{table}, row {row}, column {column}: {was} in v1, {now} in v2",
@@ -295,34 +296,44 @@ def _quoted(text: str) -> str:
 
 
 class _Cell(str):
-    """A cell as it reads, and with the names of the commands of the authors' own that the
-    reading leaves out, which are shown where nothing else tells two cells apart."""
+    """A cell as it reads; with the names of the commands of the authors' own that the reading
+    leaves out, which are shown where nothing else tells two cells apart; and with what they
+    print, which is the same whatever their names."""
 
     named: str
+    stands: str
 
 
 def _read_by_name(cell: str) -> str:
     return cell.named if isinstance(cell, _Cell) else " ".join(cell.split())
 
 
-def _named_rows(display: Display, both: Both) -> list[tuple[str, ...]]:
-    """A table's rows, each cell a `_Cell`."""
+def _stands(cell: str) -> str:
+    return cell.stands if isinstance(cell, _Cell) else " ".join(cell.split())
+
+
+def _named_rows(display: Display, both: Both, commands: Commands) -> list[tuple[str, ...]]:
+    """A table's rows in the version of `commands`, each cell a `_Cell`."""
     rows = []
     for row, marked in zip(display.rows, (display.marked or ("", display.rows))[1], strict=True):
         cells = [_Cell(cell) for cell in row]
         for cell, one in zip(cells, marked, strict=True):
             cell.named = " ".join(both.written(one).split())
+            cell.stands = both.printed(one, commands)
         rows.append(tuple(cells))
     return rows
 
 
 def _captions(was: Display, now: Display, both: Both) -> tuple[str, str] | None:
     """Two captions as they are said where they differ: as they read, and where they read the
-    same with the names of the commands of the authors' own in them. None where they do not."""
+    same with the names of the commands of the authors' own in them. None where they do not, or
+    where it is the names alone that do."""
     if _key(was.caption) != _key(now.caption):
         return repr(shown(was.caption)), repr(shown(now.caption))
-    stood, stands = (" ".join(both.written(next(one.marked_texts())).split()) for one in (was, now))
-    if _key(stood) == _key(stands):
+    marked = [next(one.marked_texts()) for one in (was, now)]
+    stood, stands = (" ".join(both.written(one).split()) for one in marked)
+    if _key(stood) == _key(stands) or (
+            _key(both.printed(marked[0], both.old)) == _key(both.printed(marked[1], both.new))):
         return None
     return _quoted(shown(stood)), _quoted(shown(stands))
 
@@ -386,7 +397,8 @@ def tables(old: Version, new: Version) -> list[Item]:
                                        table))  # fmt: skip
             found += [_display_item(TABLES, "table-changed", said, table) for said in changes]
             continue
-        changes += _cells(_name(table), _named_rows(was, both), _named_rows(table, both))
+        changes += _cells(_name(table), _named_rows(was, both, old.commands),
+                          _named_rows(table, both, new.commands))  # fmt: skip
         cells = sum(len(row) for row in table.rows)
         if not changes and (reasons := both.displays_unlike(was, table)):
             found.append(_display_item(TABLES, "table-command",

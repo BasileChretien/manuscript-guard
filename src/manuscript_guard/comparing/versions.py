@@ -500,6 +500,8 @@ def _latex(path: Path) -> Version:
 def _with_marks(sections: tuple[Heading, ...], text: str) -> tuple[Heading, ...]:
     """The sections with what the same lines of the marked text hold: a title's marks, then the
     section's own text."""
+    if not sections:  # no text at all, which `read_version` says
+        return ()
     lines = text.split("\n")
     ends = [one.line - 1 for one in sections[1:]] + [len(lines)]
     return tuple(replace(one, marked="\n".join(lines[max(one.line - 1, 0) : end]) if one.level == 0

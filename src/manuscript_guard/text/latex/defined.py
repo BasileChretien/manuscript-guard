@@ -36,11 +36,17 @@ from manuscript_guard.text.latex.structure import (
 )
 from manuscript_guard.text.latex.words import _LETTERS, _MARKS
 
-#: LaTeX's commands that print what their one argument in braces holds, and nothing else.
+#: LaTeX's commands that print what their last argument in braces holds, and nothing else, those
+#: that mark the words of a revision among them. Not a superscript: 10^3 is not 103. Nor a line
+#: through words, which takes them back.
 _PRINTS_IT = frozenset({
     "emph", "textbf", "textit", "textsc", "textsf", "textrm", "textup", "textmd", "textsl",
-    "textnormal", "underline", "mbox", "text", "textsuperscript", "textsubscript", "textcolor",
+    "textnormal", "underline", "mbox", "fbox", "text", "textcolor", "colorbox", "hl", "ul",
+    "uline", "uuline", "uwave", "dashuline", "dotuline",
 })  # fmt: skip
+#: Those that leave a formula's symbols as they are. A bold letter is another, and so is an
+#: underlined one.
+_COLOURS = frozenset({"textcolor", "color", "uline", "uwave", "protect", "leavevmode"})
 #: Those that print nothing: a font, a size, a colour, and what joins or parts lines.
 _PRINTS_NOTHING = frozenset({
     "color", "xspace", "protect", "relax", "leavevmode", "ignorespaces", "unskip", "noindent",
@@ -61,7 +67,8 @@ _OPERATOR = re.compile(r"\\DeclareMathOperator\*?\s*(?:\{\s*)?\\([A-Za-z@]+)\s*\
 _NAME = re.compile(r"\\?([A-Za-z@]+)")
 _CONTROL_WORD = re.compile(r"\\([A-Za-z@]+)")
 _PLAIN_TEXT = re.compile(r"(?:\s*#[1-9])*\s*")
-_PARAMETER = re.compile(r"#([1-9])")
+#: An argument in a body, and what a backslash stands before, which is none: `\\#1` prints #1.
+_PARAMETER = re.compile(r"(?s)\\.|#([1-9])")
 _ENDS_ON_A_NAME = re.compile(r"\\[A-Za-z@]+\Z")
 #: What TeX passes over after a command's name: spaces, and one line break.
 _AFTER_NAME = re.compile(r"[ \t]*(?:\r?\n[ \t]*)?")
@@ -76,7 +83,7 @@ _STEPS, _LONG = 60, 20_000
 class Definition:
     """One definition, as it stands in a file: the command, what stands between its name and its
     body, its body, without remarks, how many arguments in braces it takes, None where it takes
-    any other, and its place."""
+    any other, and its place: its line, and its first character, which says which came last."""
 
     name: str
     head: str
@@ -84,6 +91,7 @@ class Definition:
     takes: int | None
     path: Path
     line: int
+    at: int
 
     @property
     def typed(self) -> str:
@@ -97,7 +105,7 @@ def defined(files: Sequence[tuple[Path, Source]]) -> Commands:
     """The commands the files define, in the order they stand."""
     found: dict[str, list[Definition]] = {}
     for path, source in files:
-        for one in sorted(_definitions(path, source), key=lambda one: one.line):
+        for one in sorted(_definitions(path, source), key=lambda one: one.at):
             found.setdefault(one.name, []).append(one)
     return Commands({name: tuple(each) for name, each in found.items()})
 
@@ -110,7 +118,7 @@ def _definitions(path: Path, source: Source) -> Iterator[Definition]:
         body = source.text[opened + 1 : end - 1] if text[opened : opened + 1] == "{" else (
             source.text[opened:end])  # fmt: skip
         return Definition(name, _one_line(source.text[head[0] : head[1]]), _one_line(body), takes,
-                          path, source.text.count("\n", 0, at) + 1)  # fmt: skip
+                          path, source.text.count("\n", 0, at) + 1, at)  # fmt: skip
 
     for found in _LETS.finditer(text):
         yield made(found[1], (0, 0), found.start(2), found.end(), None, found.start())
@@ -160,7 +168,7 @@ def _form(text: str, found: re.Match[str], after: int) -> tuple[int | None, int]
     if found["tex"] or re.match(r"\\cs[gex]?def", found[0]):
         opened = _next_brace(text, after)
         given = text[after:opened]
-        numbers = [int(one) for one in _PARAMETER.findall(given)]
+        numbers = [int(one) for one in _PARAMETER.findall(given) if one]
         plain = _PLAIN_TEXT.fullmatch(given) and numbers == list(range(1, len(numbers) + 1))
         return (len(numbers) if plain else None), opened
     at = _SPACE.match(text, after).end()
@@ -219,8 +227,10 @@ class Commands:
         return None if held is None else _shown(held)
 
     def typed(self, name: str) -> tuple[str, ...]:
-        """Each definition of the command as it is typed, past its name, in order, each once."""
-        return tuple(dict.fromkeys(one.typed for one in self.definitions.get(name, ())))
+        """Each definition of the command as it is typed, past its name, in order. One that comes
+        back after another counts again: it is then the one in force."""
+        every = [one.typed for one in self.definitions.get(name, ())]
+        return tuple(one for at, one in enumerate(every) if not at or one != every[at - 1])
 
     def bodies(self, name: str) -> tuple[str, ...]:
         """Each body it is given, as typed, in order, each once."""
@@ -241,6 +251,16 @@ class Commands:
             return False
         takes = self.definitions[name][-1].takes or 0
         return "".join(held.split()) == "".join(_holder(at + 1) for at in range(takes))
+
+    def colours(self, name: str) -> int | None:
+        """How many arguments a command takes, none or one, that prints no more than that and
+        gives it a colour, or the line of a revision, which changes no symbol of a formula; None
+        for any other."""
+        takes = self.definitions[name][-1].takes if name in self else None
+        if takes not in (0, 1) or not self.adds_nothing(name):
+            return None
+        whole = self.expanded(f"\\{name}" + "{}" * takes) or ""
+        return takes if _COLOURS.issuperset(_CONTROL_WORD.findall(whole)) else None
 
     def joins(self, name: str, at: int) -> bool:
         """Whether the command prints its argument `at` and the next with nothing between."""
@@ -283,7 +303,8 @@ class Commands:
             if given is None:
                 return None
             held = {str(number): one for number, one in enumerate(given, 1)}
-            body = _PARAMETER.sub(lambda one, held=held: held.get(one[1], ""), body)
+            body = _PARAMETER.sub(lambda one, held=held: held.get(one[1], "") if one[1] else one[0],
+                                  body)  # fmt: skip
             # A name the body ends on is not run into the letter that follows.
             body += "{}" if _ENDS_ON_A_NAME.search(body) else ""
             text, at = text[: used.start()] + body + text[end:], used.start()

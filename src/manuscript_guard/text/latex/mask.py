@@ -284,7 +284,8 @@ class Reading:
     no_short: tuple[str, ...] = ()
     #: Each command the reader does not know, an author's or a package's, where it would print,
     #: outside a definition's body: where it starts, past its name, and its name. The view
-    #: leaves it out and prints its arguments (`comparing.commands` says what is left out).
+    #: leaves it out and prints its arguments (`comparing.commands` says what is left out). One
+    #: in the unit of a siunitx command is among them, and there the view prints nothing.
     commands: tuple[tuple[int, int, str], ...] = ()
 
 
@@ -1498,8 +1499,19 @@ class _Reader:
 
     def _passed_over(self, name: str, at: int, end: int) -> None:
         """Record a command the reader does not know where it would print."""
-        if self._prints():
+        if self._prints() or self._in_a_unit():
             self.commands.append((at, end, name))
+
+    def _in_a_unit(self) -> bool:
+        """Whether this stands in the unit of a siunitx command that prints: the reader leaves
+        the unit out, and siunitx prints it."""
+        unit = next((at for at, frame in enumerate(self.stack) if frame.siunitx
+                     and frame.kind == "arg"), None) if self.siunitx else None  # fmt: skip
+        if unit is None or self.stack[unit].role != BLANK:
+            return False
+        outside = self.stack[unit - 1].role if unit else PROSE if self.body else PREAMBLE
+        return outside in (PROSE, MATHS_READ) and not any(
+            frame.definition and frame.command not in HOOKS for frame in self.stack)  # fmt: skip
 
     def _machinery(self, name: str) -> bool:
         """Whether a command refused elsewhere is accepted here: in a reference list typed in

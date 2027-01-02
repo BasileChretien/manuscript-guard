@@ -14872,6 +14872,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     not, and a section where one of these changed can be said to be the same. So can one where only
     a cross-reference or a glossary's entry did.
     Pinned by `tests/test_compare_commands.py::test_a_command_no_file_of_the_paper_defines_is_not_seen`.
+  - Which of two definitions a switch of the preamble chooses, `\finaltrue` before an `\iffinal`, is
+    not followed. A section where the switch alone changed is said to be the same.
+    Pinned by `tests/test_compare_commands.py::test_a_switch_is_not_followed`.
   - Only quoted text, of four words or more in double quotation marks or a block quotation,
     and a named table, figure or section anchor a line of the letter or a comment to the
     paper. A comment that says "the second paragraph of the Discussion" or "your new

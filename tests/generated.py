@@ -35661,7 +35661,15 @@ def telephones_and_results(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, b
 
 #: Names an author gives a command, none of which LaTeX or a package has.
 _OWN_COMMANDS = ("total", "asked", "nmen", "cohortsize", "reply", "followup", "ourdrug", "mainhr",
-                 "siteslost", "ciOf", "newtext", "sizer", "inner", "unusedone")  # fmt: skip
+                 "siteslost", "ciOf", "newtext", "sizer", "inner", "unusedone", "arms", "wardbeds",
+                 "doseunit", "allseen")  # fmt: skip
+#: What a revision puts round its new words, which changes none of them, and what of it a formula
+#: can hold.
+_MARKS_OF_A_REVISION = (
+    "\\textcolor{red}{#1}", "{\\color{blue}#1}", "\\hl{#1}", "\\uline{#1}", "\\uwave{#1}",
+    "\\colorbox{yellow}{#1}", "\\textbf{#1}", "{\\protect\\color{blue}\\uwave{#1}}")  # fmt: skip
+_COLOURS_A_FORMULA = ("\\textcolor{red}{VALUE}", "{\\color{red} VALUE}",
+                      "\\textcolor[rgb]{0,0,1}{VALUE}")  # fmt: skip
 #: Each way a preamble defines one that takes nothing, and one that takes two arguments.
 _DEFINES_ONE = ("\\newcommand{{\\{name}}}{{{body}}}", "\\newcommand*{{\\{name}}}{{{body}}}",
                 "\\def\\{name}{{{body}}}", "\\providecommand{{\\{name}}}{{{body}}}",
@@ -35689,10 +35697,12 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
     otherwise that prints the same, one of two arguments whose words changed, one that prints its
     arguments and no more, the colour round a revision's words, one that uses another that
     changed, one whose body is not read exactly, one that sizes a picture, one that nothing uses,
-    one that another takes the place of; a displayed formula that changed and one that did not;
-    and a section with no command, the same and changed."""
+    one that another takes the place of, one that has another name and prints the same, one that
+    is defined again further on, and one in the unit of a number; a displayed formula that
+    changed, one typed with other spaces and one with a colour taken off; and a section with no
+    command, the same and changed."""
     names = iter(draw(st.permutations(_OWN_COMMANDS)))
-    numbers = iter(draw(st.lists(st.integers(1000, 9999), min_size=40, max_size=40, unique=True)))
+    numbers = iter(draw(st.lists(st.integers(1000, 9999), min_size=60, max_size=60, unique=True)))
     preambles: list[list[str]] = [[], []]
     sections: list[tuple[str, str, str, str]] = []
     changed, left_out, pairs = set(), set(), []
@@ -35735,7 +35745,7 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
     # It is the colour of what is new, and prints its argument and no more.
     name, (was, _now) = next(names), two()
     for lines, body in zip(preambles, draw(st.permutations((
-            "#1", "\\textcolor{red}{#1}"))), strict=True):  # fmt: skip
+            "#1", draw(st.sampled_from(_MARKS_OF_A_REVISION))))), strict=True):  # fmt: skip
         lines.append(f"\\newcommand{{\\{name}}}[1]{{{body}}}")
     said = sentence(f"\\{name}{{{was}}}")
     section("section-same", *draw(st.permutations((said, said.replace(
@@ -35766,16 +35776,44 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
     defines(_DEFINES_ONE, other, now, now)
     said = sentence(f"\\{name}{{}}")
     section("section-command", said, said.replace(f"\\{name}", f"\\{other}"))
-    replaced = (name, other)
+    replaced = [(name, other)]
+    # It has another name, and prints the same, read exactly or not.
+    name, other, (was, _now) = next(names), next(names), two()
+    body = draw(st.sampled_from((was, f"\\num{{{was}}}")))
+    for lines, one in zip(preambles, (name, other), strict=True):
+        lines.append(draw(st.sampled_from(_DEFINES_ONE)).format(name=one, body=body))
+    said = sentence(f"\\{name}{{}}")
+    section("section-same", said, said.replace(f"\\{name}", f"\\{other}"))
+    replaced.append((name, other))
+    # It is defined again further on, and in one version once more, as it was at first.
+    name, (was, now) = next(names), two()
+    again = [f"\\newcommand{{\\{name}}}{{{was}}}", f"\\renewcommand{{\\{name}}}{{{now}}}"]
+    for lines, more in zip(preambles, draw(st.permutations(
+            ([], [f"\\renewcommand{{\\{name}}}{{{was}}}"]))), strict=True):  # fmt: skip
+        lines.append("\n".join([*again, *more]))
+    section("section-command", sentence(f"\\{name}{{}}"))
+    changed.add(name)
+    left_out.add(name)
+    # It is the unit of a number.
+    name, (was, _now) = next(names), two()
+    defines(_DEFINES_ONE, name, *draw(st.permutations(("\\milli\\gram", "\\micro\\gram"))))
+    unit = draw(st.sampled_from(("\\SI{{{at}}}{{\\{name}}}", "\\qty{{{at}}}{{\\{name}}}",
+                                 "{at}~\\si{{\\{name}}}")))  # fmt: skip
+    section("section-command", sentence(unit.format(at=was, name=name)))
+    changed.add(name)
+    left_out.add(name)
     # Displayed formulas, and words alone.
     (was, now), (same, _other) = two(), two()
     opens, closes = draw(st.sampled_from((
         ("\\[", "\\]"), ("$$", "$$"), ("\\begin{equation}", "\\end{equation}"),
         ("\\begin{align*}", "\\end{align*}"))))  # fmt: skip
-    said = [f"{sentence('some')}\n{opens} r = VALUE {closes}\nAs said." for _ in range(2)]
+    said = [f"{sentence('some')}\n{opens} r = VALUE {closes}\nAs said." for _ in range(3)]
     section("section-formula", *(said[0].replace("VALUE", one) for one in (was, now)))
-    section("section-same", said[1].replace("VALUE", same),
-            said[1].replace("VALUE", f"{same} \\nonumber "))  # fmt: skip
+    section("section-same", said[1].replace("VALUE", same), said[1].replace(
+        "r = VALUE", draw(st.sampled_from(("r={at} \\nonumber ", "r ={at}", "r= {at}\\label{{e}}")))
+        .format(at=same)))  # fmt: skip
+    section("section-same", *draw(st.permutations((said[2].replace("VALUE", same), said[2].replace(
+        "VALUE", draw(st.sampled_from(_COLOURS_A_FORMULA))).replace("VALUE", same)))))  # fmt: skip
     section("section-same", sentence("some"))
     (was, now) = two()
     section("section-changed", sentence(was), sentence(now))
@@ -35785,11 +35823,11 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
     for at, preamble in enumerate(preambles):
         lines = "\n".join(draw(st.permutations(preamble))) + "\n"
         body = "\n\n".join(f"\\section{{{sections[k][0]}}}\n{sections[k][2 + at]}" for k in order)
-        versions.append({"main.tex": "\\documentclass{article}\n"
+        versions.append({"main.tex": "\\documentclass{article}\n\\usepackage{siunitx}\n"
                          + ("\\input{macros}\n" if apart else lines)
                          + f"\\begin{{document}}\n{body}\n\\end{{document}}\n",
                          **({"macros.tex": lines} if apart else {})})  # fmt: skip
     return versions, {
         "codes": {title: code for title, code, _was, _now in sections}, "changed": changed,
-        "left_out": [left_out | {replaced[0]}, left_out | {replaced[1]}], "pairs": pairs,
+        "left_out": [left_out | set(one) for one in zip(*replaced, strict=True)], "pairs": pairs,
     }

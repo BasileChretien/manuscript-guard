@@ -41820,11 +41820,12 @@ def test_a_section_is_the_same_where_its_words_its_commands_and_its_formulas_are
     drawn: tuple[list[dict[str, str]], dict[str, Any]],
 ) -> None:
     """Of two versions of a LaTeX paper, a section whose words are the same is said to be the same
-    where each command of the authors' own in it prints the same too, and each displayed formula
-    is as it was, and nowhere else; a command that prints otherwise, and is used in both, is a fact
-    of its own, or the one it uses is. Each version names the commands whose words its text leaves
-    out, a version set beside itself differs nowhere, what is marked is the text that is compared,
-    and two arguments side by side are two words, in that text and in the one a model is given."""
+    where each command of the authors' own in it prints the same too, whatever its name, and each
+    displayed formula prints as it did, and nowhere else; a command that prints otherwise, and is
+    used in both, is a fact of its own, or the one it uses is. Each version names the commands
+    whose words its text leaves out, a version set beside itself differs nowhere, what is marked
+    is the text that is compared, and two arguments side by side are two words, in that text and
+    in the one a model is given."""
     files, expected = drawn
     with tempfile.TemporaryDirectory() as folder:
         mains = []
@@ -41862,7 +41863,8 @@ def _a_command_s_definition_is_not_compared(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_command_is_not_marked(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(own_commands.Both, "written", lambda self, text: own_commands.unmarked(text))
+    patch.setattr(own_commands.Both, "printed",
+                  lambda self, text, commands, apart=(): own_commands.unmarked(text))  # fmt: skip
 
 
 def _what_a_command_uses_is_not_followed(patch: pytest.MonkeyPatch) -> None:
@@ -41878,7 +41880,28 @@ def _a_definition_is_compared_as_it_is_typed(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_displayed_formula_is_not_compared(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(own_commands, "_with_formulas", lambda text: "")
+    patch.setattr(own_commands.Both, "_formulas", lambda self, text, commands, changed: [])
+
+
+def _a_space_in_a_formula_counts(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands, "_without_idle", lambda formula: " ".join(formula.split()))
+
+
+def _a_colour_in_a_formula_counts(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands, "_uncoloured", lambda formula, commands: formula)
+
+
+def _another_name_is_another_command(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands.Both, "_stands_for", lambda self, name, commands: name)
+
+
+def _a_definition_that_comes_back_is_not_told(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands.Commands, "typed", lambda self, name: tuple(dict.fromkeys(
+        one.typed for one in self.definitions.get(name, ()))))  # fmt: skip
+
+
+def _a_unit_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(latex_mask._Reader, "_in_a_unit", lambda self: False)
 
 
 def _two_arguments_are_run_together(patch: pytest.MonkeyPatch) -> None:
@@ -41896,6 +41919,11 @@ _COMMANDS_BROKEN = {
     "a colour round the words is a change": _a_colour_round_the_words_is_a_change,
     "a definition is compared as it is typed": _a_definition_is_compared_as_it_is_typed,
     "a displayed formula is not compared": _a_displayed_formula_is_not_compared,
+    "a space in a formula counts": _a_space_in_a_formula_counts,
+    "a colour in a formula counts": _a_colour_in_a_formula_counts,
+    "another name for a command is another command": _another_name_is_another_command,
+    "a command's definition that comes back is not told": _a_definition_that_comes_back_is_not_told,
+    "a command in a unit is not read": _a_unit_is_not_read,
     "two arguments are run together": _two_arguments_are_run_together,
     "a command that prints nothing counts": _a_command_that_prints_nothing_counts,
 }

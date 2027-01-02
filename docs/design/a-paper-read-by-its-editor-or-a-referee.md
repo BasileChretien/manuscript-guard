@@ -258,15 +258,24 @@ rule reads, and is not exact for each: it is a change of its own, measured on th
 the command's name in the compared text would make `\total` a word of the authors', which a letter
 never quotes. So the text stays as it was, and beside it each section, table and caption is kept
 with a mark where a command or a displayed formula stands (`comparing.commands`). Two that read the
-same are the same only where the marks are too, and where each command stands for the same.
+same are the same only where what the marks stand for is the same too, in the same order.
 
 What a command prints is worked out where that is exact (`text.latex.defined`): defined once, its
 arguments in braces, and its body only text, other such commands, and the few of LaTeX's that print
 their argument or nothing. Any other is given as typed, and a difference in what is typed counts.
-A colour round the words of a revision prints its argument and no more, so it counts nowhere: a
-paper sent with its new words in red would otherwise have no section left that is the same. A
-command counts only where the reader would print it (`Reading.commands`), so that one that sizes a
-picture changes no section.
+A superscript is not exact, since the reader prints 10^3 as 103. Where a command is defined more
+than once, the order counts: the last one is in force.
+
+An ordinary revision is no change. A colour, a highlight or a line under the new words prints its
+argument and no more, so it counts nowhere: a paper sent with its new words in red would otherwise
+have no section left that is the same. A line through words takes them back, and counts. A command
+with another name that prints the same is the same, and so is one that is not read exactly and is
+defined alike, unless it uses one that changed. In a displayed formula the spaces that print nothing
+are passed over, and so are the colours; a bold or an underlined letter is another symbol.
+
+A command counts only where the reader would print it (`Reading.commands`), so that one that sizes a
+picture changes no section. One in the unit of siunitx's `\SI` counts though the reader leaves the
+unit out, since mg and µg read the same without it.
 
 In the two texts that are read by a person or a model, the arguments of such a command are parted
 by a space: `\ci{1.10}{1.83}` read "1.101.83". The model is given the command's name where it

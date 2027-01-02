@@ -470,7 +470,9 @@ runs it too, with every option below, under "Compare a revision": [audit-page.md
   definition as it is typed. The text that is compared leaves out what such a command prints, and
   "Versions" names those it leaves out, twelve of them where there are more, and says how many
   more. So a section, a table or a caption that reads the same is not said to be the same where one
-  of its commands is not, nor is a section where a displayed formula changed.
+  of its commands prints something else, nor is a section where a displayed formula changed. A
+  colour or a highlight taken off new words is no change, nor is another name for a command that
+  prints the same, nor other spaces in a formula.
 - **Numbers, citations and bindings** of the prose, gone, new or changed, each at its line in
   the new version. The reference list's and the tables' numbers are left to those.
 - **Claims**: each changed sentence that now claims more, less or the opposite, as `reworded`

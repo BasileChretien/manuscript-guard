@@ -4,8 +4,8 @@ itself, and its displayed formulas.
 The reader prints neither (`text.latex.mask`), so a section whose one number changed in
 `\\newcommand{\\total}{412}`, or in an `equation`, was said to be the same in both versions. The
 text that is compared and quoted from stays without them. Beside it each section, each table and
-each caption is kept as it reads with a mark where one of them stands (`Marked`), and nothing is
-said to be the same unless what stands there is the same too (`unlike`).
+each caption is kept as it reads with a mark where one of them stands (`marked`), and nothing is
+said to be the same unless what stands there prints the same too (`Both.unlike`).
 
 A command counts only where it would print: one that sizes a picture or names a label changes no
 word. One that prints its arguments and no more, a colour round the words of a revision, counts
@@ -38,13 +38,22 @@ _MARKS = re.compile(f"{_COMMAND}([^{_COMMAND}]*){_COMMAND}|{_FORMULA}([^{_FORMUL
 #: private planes', which no paper types.
 _FIRST, _LAST = 0xF0000, 0x10FFFD
 _HELD = re.compile(f"[{chr(_FIRST)}-{chr(_LAST)}]")
-#: A command typed in a formula, which a text with its inline maths as typed holds.
-_TYPED = re.compile(r"\\([A-Za-z@]+)")
+#: A command typed in a formula, which a text with its inline maths as typed holds, or what else
+#: a backslash stands before, with no name: `\\\\`, which ends a line.
+_TYPED = re.compile(r"\\(?:([A-Za-z@]+)|.)")
 #: What opens and closes a displayed formula, and what prints nothing in it.
 _FRAME = re.compile(
     r"\A(?:\$\$|\\\[|\\begin\s*\{[^{}]*\})|(?:\$\$|\\\]|\\end\s*\{[^{}]*\})\Z"
     r"|\\(?:label|nonumber|notag)(?![A-Za-z@])(?:\s*\{[^{}]*\})?|(?<!\\)%[^\n]*\n?"
 )
+#: In a formula on one line, what keeps its spaces: words that are set as words, a command's name
+#: before a letter, and `\\ `; then any other space, which prints nothing.
+_SETS_WORDS = r"\\(?:text[a-z]*|[mhf]box|intertext|shortintertext|tag\*?|verb)(?![A-Za-z@])"
+_IDLE = re.compile(rf"({_SETS_WORDS}\s*\{{[^{{}}]*\}}|\\[A-Za-z@]+ (?=[A-Za-z@])|\\.)| ")
+#: What the braces after hold an argument of, and do not only group.
+_TAKES_AN_ARGUMENT = re.compile(r"(?:\\[A-Za-z@]*\*?|[\]}^_])\s*\Z")
+#: What a power or an index is of, its braces there or not: a symbol, or a number.
+_ONE_SYMBOL = re.compile(r"\\[A-Za-z@]+|\\?.|\d[\d.,]*")
 _GAP = re.compile(r"[ \t]*(?:\r?\n[ \t]*)?")
 #: How many commands a note names, and how much of what each prints.
 _NAMED, _LENGTH = 12, 60
@@ -77,7 +86,8 @@ def parted(source: Source, commands: Commands) -> Source:
         if name in ACCENTS and name not in commands:
             continue
         for at in _between(source.text, end, commands, name):
-            out[at] = _blank(out[at])
+            if masked[end:at].strip("\0 \r\n"):  # in a unit, which the view leaves out, none prints
+                out[at] = _blank(out[at])
         if name in commands and not commands.adds_nothing(name) and _joined(masked, start):
             out[start] = _blank(out[start])
     return _with(source, out)
@@ -175,8 +185,8 @@ def used(text: str) -> Iterator[str]:
         if found[1] is not None:
             yield found[1]
         elif found[2] is not None:
-            yield from _TYPED.findall(found[2])
-        else:
+            yield from filter(None, _TYPED.findall(found[2]))
+        elif found[3] is not None:
             yield found[3]
 
 
@@ -262,14 +272,17 @@ class Both:
         #: Those defined otherwise, and with them those that use one, straight or through another.
         self._redefined = frozenset(name for name in (*old, *new)
                                     if _is(name, old) != _is(name, new))  # fmt: skip
+        self._uses: dict[str, tuple[str, ...]] = {}
         self._otherwise = self._reached_from(self._redefined)
 
     def _within(self, name: str) -> tuple[str, ...]:
         """The paper's own commands that one uses, in the versions where what it prints is not
         known: what it prints holds what each of them does."""
-        return tuple(dict.fromkeys(
-            used for each in (self.new, self.old) if name in each and each.prints(name) is None
-            for used in each.within(name)))  # fmt: skip
+        if name not in self._uses:
+            self._uses[name] = tuple(dict.fromkeys(
+                used for each in (self.new, self.old) if name in each and each.prints(name) is None
+                for used in each.within(name)))  # fmt: skip
+        return self._uses[name]
 
     def _reached_from(self, names: frozenset[str]) -> frozenset[str]:
         """The names, and each command that uses one of them, straight or through another."""
@@ -290,18 +303,42 @@ class Both:
         return _MARKS.sub(
             lambda mark: f" \\{mark[1]} " if mark[1] in self.counted else "", text)
 
+    def printed(self, text: str, commands: Commands, apart: Sequence[str] = ()) -> str:
+        """A marked text with what each command counted stands for in one version, so that two
+        that print the same are the same whatever their names. Those `apart` stand by theirs."""
+        from manuscript_guard.gates.revision import as_quoted
+
+        def written(mark: re.Match[str]) -> str:
+            name = mark[1]
+            if name not in self.counted:
+                return ""
+            return f" \\{name} " if name in apart else f" {self._stands_for(name, commands)} "
+
+        return as_quoted(_MARKS.sub(written, text))
+
+    def _stands_for(self, name: str, commands: Commands) -> str:
+        """What a command prints in one version, or where that is not known each definition of it
+        as typed; its name and its version where one that it uses is defined otherwise."""
+        prints = commands.prints(name)
+        if prints is not None:
+            return prints
+        if any(used in self._otherwise for used in self._within(name)):
+            return f"\\{name} {'v1' if commands is self.old else 'v2'}"
+        return "\n".join(commands.typed(name))
+
     def unlike(self, was: str, now: str) -> tuple[list[str], bool]:
         """Why two marked texts that read the same are not the same, none where they are, and
         whether a command is among the reasons: another command, one that stands for something
         else, or another displayed formula."""
-        if self._words(was) != self._words(now):
-            reasons = [self._other_commands(was, now)]
-        else:
-            reasons = self.stands_otherwise(now)
+        changed = self._changed_in(was, now)
+        same = self.printed(was, self.old, changed) == self.printed(now, self.new, changed)
+        reasons = self._why(was, now, changed, same)
         of_a_command = bool(reasons)
-        if _with_formulas(was) != _with_formulas(now):
-            same = list(_shown_formulas(was)) == list(_shown_formulas(now))
-            reasons.append(say("the displayed formulas in it stand in other places") if same else
+        stood = self._formulas(was, self.old, changed)
+        stand = self._formulas(now, self.new, changed)
+        if stood != stand:
+            moved = [one for _at, one in stood] == [one for _at, one in stand]
+            reasons.append(say("the displayed formulas in it stand in other places") if moved else
                            say("the displayed formulas in it are not the same"))  # fmt: skip
         return reasons, of_a_command
 
@@ -309,39 +346,69 @@ class Both:
         """Why two tables or figures whose captions and cells read the same are not. Their words
         are not compared here: a caption is the same in other capitals."""
         stood, stands = ("\n".join(one.marked_texts()) for one in (was, now))
-        if self._names(stood) != self._names(stands):
-            return [self._other_commands(stood, stands)]
-        return self.stands_otherwise(stands)
+        changed = self._changed_in(stood, stands)
+        each = [[one for one in self._each(text, commands, changed) if one[1]]
+                for text, commands in ((stood, self.old), (stands, self.new))]  # fmt: skip
+        same = [one for _name, one in each[0]] == [one for _name, one in each[1]]
+        return self._why(stood, stands, changed, same)
 
-    def _names(self, text: str) -> list[str]:
-        """The commands counted in a marked text, in order."""
-        return [mark[1] for mark in _MARKS.finditer(text) if mark[1] in self.counted]
+    def _each(self, text: str, commands: Commands, apart: Iterable[str]) -> list[tuple[str, str]]:
+        """The commands counted in a marked text, in order, each with what it stands for; those
+        `apart` with none."""
+        return [(mark[1], "" if mark[1] in apart else self._stands_for(mark[1], commands))
+                for mark in _MARKS.finditer(text) if mark[1] in self.counted]  # fmt: skip
 
-    def _words(self, text: str) -> str:
-        from manuscript_guard.gates.revision import as_quoted
+    def _changed_in(self, was: str, now: str) -> tuple[str, ...]:
+        """The commands that both texts use and that do not stand for the same in both."""
+        stood = set(used(was))
+        return tuple(name for name in dict.fromkeys(used(now))
+                     if name in stood and name in self.counted and name in self._otherwise)
 
-        return as_quoted(self.written(text))
+    def _why(self, was: str, now: str, changed: tuple[str, ...], same: bool) -> list[str]:
+        """What is said of the commands of two texts: those that changed, and, where the others do
+        not print the `same`, those."""
+        return [*([] if same else [self._other_commands(was, now, changed)]),
+                *self.stands_otherwise(changed)]  # fmt: skip
 
-    def stands_otherwise(self, text: str) -> list[str]:
-        """What is said of a marked text whose commands do not stand for the same in both
-        versions: one reason that names them, or none."""
-        names = [name for name in dict.fromkeys(used(text))
-                 if name in self.counted and name in self._otherwise]
-        if not names:
+    def stands_otherwise(self, changed: Sequence[str]) -> list[str]:
+        if not changed:
             return []
-        return [say("what {commands} stands for in it is not the same" if len(names) == 1 else
+        return [say("what {commands} stands for in it is not the same" if len(changed) == 1 else
                     "what {commands} stand for in it is not the same",
-                    commands=_names_said(names))]  # fmt: skip
+                    commands=_names_said(changed))]  # fmt: skip
 
-    def _other_commands(self, was: str, now: str) -> str:
-        """How the commands of two texts differ: those one has and the other has not, or else
-        their places."""
-        stood, stand = Counter(self._names(was)), Counter(self._names(now))
-        gone, come = stood - stand, stand - stood
+    def _other_commands(self, was: str, now: str, changed: tuple[str, ...]) -> str:
+        """How the commands of two texts differ, those that changed aside: those one has and the
+        other has nothing like, or else their places."""
+        stood, stand = self._each(was, self.old, changed), self._each(now, self.new, changed)
+        gone = Counter(one for _name, one in stood if one) - Counter(one for _name, one in stand)
+        come = Counter(one for _name, one in stand if one) - Counter(one for _name, one in stood)
         if not gone and not come:
             return say("the commands of the authors' own in it stand in other places")
         return say("not the same commands of the authors' own: {was} in v1, {now} in v2",
-                   was=_names_said([*gone]), now=_names_said([*come]))  # fmt: skip
+                   was=_names_said([*dict.fromkeys(name for name, one in stood if one in gone)]),
+                   now=_names_said([*dict.fromkeys(name for name, one in stand if one in come)]),
+                   )  # fmt: skip
+
+    def _formulas(self, text: str, commands: Commands,
+                  changed: Sequence[str]) -> list[tuple[str, str]]:  # fmt: skip
+        """Each displayed formula of a marked text as it prints, with the letters and the digits
+        that print between the one before and it. Nothing else says where it stands: a command
+        beside a bracket, a colour one of them, parts no words. Those that `changed` are said
+        apart, and stand by their names."""
+        def stands(typed: re.Match[str]) -> str:
+            name = typed[1]
+            return f" {self._stands_for(name, commands)} " if (
+                name in self.counted and name not in changed) else typed[0]
+
+        found, at = [], 0
+        for mark in _MARKS.finditer(text):
+            if mark[2] is not None:
+                before = self.printed(text[at : mark.start()], commands, changed)
+                formula = _TYPED.sub(stands, _uncoloured(mark[2], commands))
+                found.append(("".join(filter(str.isalnum, before)), _without_idle(formula)))
+                at = mark.end()
+        return found
 
     def changed(self, was: Iterable[str], now: Iterable[str]) -> list[Changed]:
         """Each command that both lists of marked texts use and that stands for something else in
@@ -365,15 +432,54 @@ class Both:
         return found
 
 
-def _with_formulas(text: str) -> str:
-    """A marked text with its displayed formulas as they are typed."""
-    from manuscript_guard.gates.revision import as_quoted
+def _without_idle(formula: str) -> str:
+    """A formula without the spaces that print nothing in one."""
+    formula = " ".join(formula.split())
+    if re.search(_SETS_WORDS, _IDLE.sub("", formula)):
+        return formula  # words in braces within braces, whose spaces are not told apart here
+    return _IDLE.sub(lambda one: one[1] or "", formula)
 
-    return as_quoted(_MARKS.sub(lambda mark: f" {mark[2]} " if mark[2] is not None else " ", text))
+
+def _uncoloured(formula: str, commands: Commands) -> str:
+    """A formula without the colours in it, those a command of the authors' own gives among them:
+    what is new is coloured in one version and not in the next."""
+    at = 0
+    while (found := _TYPED.search(formula, at)) is not None:
+        start, at, name = found.start(), found.end(), found[1]
+        takes = {"color": 0, "textcolor": 1}.get(name, commands.colours(name))
+        if takes is None:
+            continue
+        end = _GAP.match(formula, at).end()
+        if name in ("color", "textcolor"):  # the colour itself
+            end = _past(formula, _past(formula, end, "[]"), "{}")
+        if takes and not formula.startswith("{", end):
+            continue
+        formula = f"{formula[:start]} {formula[end:]}"
+        at = start
+        opened = start + 1 if takes else len(formula[:start].rstrip()) - 1
+        if takes or (opened >= 0 and formula[opened] == "{"
+                     and not _TAKES_AN_ARGUMENT.search(formula[:opened])):  # fmt: skip
+            formula, at = _ungrouped(formula, opened), opened
+    return formula
 
 
-def _shown_formulas(text: str) -> Iterator[str]:
-    return (mark[2] for mark in _MARKS.finditer(text) if mark[2] is not None)
+def _past(text: str, at: int, pair: str) -> int:
+    """Past what stands between two brackets at `at`, and the spaces after; `at` where none do."""
+    from manuscript_guard.text.latex.structure import _closing
+
+    return _GAP.match(text, _closing(text, at, *pair)).end() if text.startswith(pair[0], at) else at
+
+
+def _ungrouped(formula: str, opened: int) -> str:
+    """A formula without the braces that open at `opened` and only group; they stay where a power
+    or an index is of all that they hold."""
+    from manuscript_guard.text.latex.structure import _closing
+
+    closed = _closing(formula, opened)
+    held = formula[opened + 1 : closed - 1].strip()
+    if formula[closed:].lstrip().startswith(("^", "_")) and not _ONE_SYMBOL.fullmatch(held):
+        return formula
+    return f"{formula[:opened]} {held} {formula[closed:]}"
 
 
 #: What a command is in a version: whether it is given as what it prints, and that, or else each
@@ -399,6 +505,13 @@ def _differs(command: str, was: _Is | None, now: _Is | None) -> str:
                    "{command} is defined as {what} in {here} and not in the files of {there}",
                    command=command, what=_each(bodies), here=here, there=there)  # fmt: skip
     (printed, bodies_was, typed_was), (prints, bodies_now, typed_now) = was, now
+    if not printed and not prints and set(typed_was) == set(typed_now):
+        if typed_was[-1] != typed_now[-1]:
+            return say("{command} is defined more than once, the last time as {was} in v1 and as "
+                       "{now} in v2", command=command, was=_each(typed_was[-1:]),
+                       now=_each(typed_now[-1:]))  # fmt: skip
+        return say("{command} is defined as {bodies} in both versions, in another order",
+                   command=command, bodies=_each(tuple(dict.fromkeys(typed_was))))  # fmt: skip
     if bodies_was == bodies_now and printed == prints:  # they differ in what stands before it
         bodies_was, bodies_now = typed_was, typed_now
     before, after = _each(bodies_was), _each(bodies_now)

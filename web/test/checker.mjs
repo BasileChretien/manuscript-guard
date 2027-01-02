@@ -537,8 +537,8 @@ try {
       await signing.page.click("#approve");
       const again = (await saved(signing.page)).approves || {};
       check(again.at >= given.at, `given again: ${JSON.stringify(again)}`);
-      // The page open twice: what one does, the other knows before it saves. Every other order of
-      // what the two can do is walked below.
+      // The page open twice: what one does, the other knows before it saves. The other orders of
+      // what the two can do are walked below.
       const second = await signing.context.newPage();
       await second.goto(origin + "/", { waitUntil: "load" });
       await signing.page.bringToFront();
@@ -564,12 +564,32 @@ try {
       check(!signing.errors.length, `the approval's script failed: ${signing.errors.join("; ")}`);
       console.log(`the approval: ${told.parts.length} parts shown, given and taken back`);
       await signing.context.close();
-      const orders = await open("every order of an approval", null, "/", true);
+      // The browser's data cleared, and the page opened a second time, which then knows of no approval.
+      // Given and taken back there, it is taken back in the first too, which knows that a file holds
+      // one (round 5 of #1393).
+      const cleared = await open("an approval, and the data cleared", null, "/", true);
+      await cleared.page.click("#approve");
+      check((await saved(cleared.page)).approves, "the file saved before the data were cleared lacks the approval");
+      await cleared.page.evaluate(() => localStorage.clear());
+      const later = await cleared.context.newPage();
+      await later.goto(origin + "/", { waitUntil: "load" });
+      told = await shown(later);
+      check(!told.said, `a page opened after the data were cleared: ${JSON.stringify(told)}`);
+      await later.click("#approve");
+      await later.click("#approve");
+      await later.close();
+      await cleared.page.bringToFront();
+      check((await saved(cleared.page)).approves === null, "the first tab saves an approval taken back in the second");
+      const named = await cleared.page.$eval("#sentwhat", (p) => p.textContent);
+      check(named.includes("-no-approval.json"), `the first tab forgot that a file holds one: ${named}`);
+      check(!cleared.errors.length, `the script failed once the data were cleared: ${cleared.errors.join("; ")}`);
+      await cleared.context.close();
+      const orders = await open("the orders of an approval", null, "/", true);
       const walked = await orders.page.evaluate(everyOrder);
       check(!walked.wrong.length,
         `${walked.wrong.length} orders go wrong, such as: ${walked.wrong.slice(0, 5).join("\n  ")}`);
-      check(walked.states > 40 && walked.unkept > 10, `the walk met few states: ${JSON.stringify(walked)}`);
-      console.log(`every order of an approval: ${walked.states} states of two tabs, ${walked.unkept} of one whose browser stops keeping it`);
+      check(walked.states > 200 && walked.unkept > 120, `the walk met few states: ${JSON.stringify(walked)}`);
+      console.log(`the orders of an approval: ${walked.states} states of two tabs, ${walked.unkept} of one whose browser may stop keeping it`);
       check(!orders.errors.length, `the walk's script failed: ${orders.errors.join("; ")}`);
       await orders.context.close();
     }

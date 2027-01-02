@@ -56,10 +56,16 @@ was sent: it says that the file still holds the approval, and whom to write to. 
 file then ends in `-no-approval.json`, since a browser would only have numbered it beside the one
 that holds the approval. The page may be open twice, so the approval is read again before it is
 given, taken back, saved or copied. One taken back is kept as that: an approval that is no longer in
-the browser was cleared with its data, and stands while the page is open. The first design took the
-button away once a file was saved, and every later file then brought back an approval that its author
-had withdrawn by e-mail. Rounds 2 to 4 of #1393 each found one more order of these steps that went
-wrong, so `web/test/approval-orders.mjs` walks every one.
+the browser was cleared with its data, and stands while the page is open. Where the browser refuses
+to keep that it was taken back, the approval kept before is removed. The first design took the
+button away once a file was saved, and every later file then brought back an approval that its
+author had withdrawn by e-mail. Rounds 2 to 4 of #1393 each found one more order of these steps that
+went wrong, so `web/test/approval-orders.mjs` walks the orders of them by program, in two tabs, and
+in one tab of a browser that may stop keeping anything; its first lines say what it leaves out.
+Limits stay where the browser keeps less than the page knows. Once its data are cleared, or where it
+refuses to keep a change, a page opened again shows what the browser still holds, and may show no
+approval, or not say that a file holds one. Two tabs of a browser that refuses cannot know of each
+other, so that an approval taken back in one is still given in the other.
 
 **An author's page is written again whenever the version changes.** A page was kept where it would
 show the same, results written again with the same values included (round 1 of #1176). An approval

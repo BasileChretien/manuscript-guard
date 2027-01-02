@@ -710,6 +710,7 @@ def test_an_empty_folder_that_stays_is_named(
     assert _delete(folder, "--agreed", shown) == 1
     out = capsys.readouterr().out
     assert "empty" in out and "still marked" not in out and list(folder.iterdir()) == []
+    assert "the file you copied in" in out and "Ollama can keep what it read" in out
 
 
 # ------------------------------------------------------------------------------- who asks for it

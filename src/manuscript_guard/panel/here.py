@@ -21,6 +21,7 @@ import json
 import re
 import sys
 import threading
+import time
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -182,10 +183,15 @@ def _holds(name: str) -> int:
 def ask(model: Chosen, system: str, text: str, *, schema: Mapping[str, Any], words: int,
         minutes: float) -> str:  # fmt: skip
     """What `model` writes on `text`, read whole. `words` is how many words there are in it, which
-    are never more than its tokens. Raises `Failed`."""
-    size = min(model.holds, _guess(system + text) + ANSWER)
+    are never more than its tokens, and `minutes` how long it may take, however often it is asked.
+    Raises `Failed`."""
+    size, left = min(model.holds, _guess(system + text) + ANSWER), minutes * 60
     while True:
-        response = _sent(_request(model, system, text, schema, size), minutes)
+        if left <= 0:
+            raise _too_slow(minutes)
+        began = time.monotonic()
+        response = _sent(_request(model, system, text, schema, size), minutes, left)
+        left -= time.monotonic() - began
         full = _no_room(response)
         if size >= model.holds or not (full or response.status == 400):
             break
@@ -222,15 +228,16 @@ def _request(model: Chosen, system: str, text: str, schema: Mapping[str, Any],
     )
 
 
-def _sent(request: HttpRequest, minutes: float) -> HttpResponse:
-    """The answer. It is waited for beside this thread, so that Ctrl-C is heard at once: on Windows
-    a thread that waits for a connection hears nothing until something comes."""
+def _sent(request: HttpRequest, minutes: float, left: float) -> HttpResponse:
+    """The answer, where it comes in the seconds that are `left` of the `minutes`. It is waited for
+    beside this thread, so that Ctrl-C is heard at once: on Windows a thread that waits for a
+    connection hears nothing until something comes."""
     answers: list[HttpResponse] = []
     wrong: list[BaseException] = []
 
     def send() -> None:
         try:
-            answers.append(default_transport(request, minutes * 60))
+            answers.append(default_transport(request, left))
         except BaseException as error:  # noqa: BLE001 - raised again below, on the caller's thread
             wrong.append(error)
 
@@ -243,9 +250,13 @@ def _sent(request: HttpRequest, minutes: float) -> HttpResponse:
     if not isinstance(wrong[0], TransportError):
         raise wrong[0]
     if wrong[0].kind == "timeout":
-        raise Failed(TIMEOUT, f"the model did not answer in {minutes:g} minutes. Give it longer "
-                     "with --minutes, or name a smaller model")  # fmt: skip
+        raise _too_slow(minutes)
     raise Failed(FAILED, f"Ollama did not answer: {scrub(str(wrong[0]), None)}")
+
+
+def _too_slow(minutes: float) -> Failed:
+    return Failed(TIMEOUT, f"the model did not answer in {minutes:g} minutes. Give it longer with "
+                  "--minutes, or name a smaller model")  # fmt: skip
 
 
 def _refused(model: Chosen, response: HttpResponse) -> Failed:

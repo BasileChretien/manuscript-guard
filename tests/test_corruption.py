@@ -10203,10 +10203,10 @@ def test_two_authors_named_alike_are_approved_apart(project: Path) -> None:
 
 def test_an_approval_s_file_is_named_by_a_fold_two_authors_can_share(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "Sign-offs and approvals"): two authors of one name
-    with neither ORCID nor e-mail share a file, an e-mail differing only in characters
-    outside `[\\w.@-]` folds into another, a device name is a file name as it is, and a very
-    long name makes no file."""
-    from manuscript_guard.approvals import approve, authors_of, slug_of
+    with neither ORCID nor e-mail share a file, a device name is a file name as it is, and a
+    very long name makes no file. An e-mail differing only in characters outside `[\\w.@-]` folds
+    into another, and the two are then kept apart by their names."""
+    from manuscript_guard.approvals import approve, authors_of, path_of, slug_of
 
     # Two authors named Wei Zhang, with neither an ORCID nor an e-mail.
     authors = project / "authors.yaml"
@@ -10227,6 +10227,13 @@ def test_an_approval_s_file_is_named_by_a_fold_two_authors_can_share(project: Pa
     wei = {"given": "Wei", "family": "Zhang"}
     assert slug_of({**wei, "email": "a+b@x.org"}) == slug_of({**wei, "email": "a-b@x.org"}) == (
         "a-b@x.org")
+    first, second = document["authors"]
+    first.update(given="Ada", email="a+b@x.org")
+    second.update(given="Blaise", email="a-b@x.org")
+    authors.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), "utf-8")
+    folded = load_project(project)[0]
+    assert [path_of(folded, author).name for author in authors_of(folded)] == [
+        "a-b@x.org-ada-zhang.yaml", "a-b@x.org-blaise-zhang.yaml"]  # fmt: skip
     # The other side of the fold: characters inside `[\w.@-]` are kept.
     assert slug_of({**wei, "email": "a.b@x.org"}) == "a.b@x.org"
     assert [slug_of({"given": "", "family": name}) for name in ("Con", "Nul")] == ["con", "nul"]
@@ -10237,8 +10244,7 @@ def test_an_approval_s_file_is_named_by_a_fold_two_authors_can_share(project: Pa
 
 def test_an_orcid_two_authors_give_is_not_flagged(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "Sign-offs and approvals"): a duplicate ORCID is
-    not flagged; the two authors share one approval's file, and nothing says the iD is given
-    twice."""
+    not flagged, and nothing says the iD is given twice. Each author's approval is their own."""
     from manuscript_guard.cli import main
 
     authors = project / "authors.yaml"
@@ -10247,17 +10253,35 @@ def test_an_orcid_two_authors_give_is_not_flagged(project: Path) -> None:
     authors.write_text(text.replace("0000-0001-5109-3700", "0000-0002-1825-0097"), "utf-8")
     assert main(["approve", str(project), "--as", "Ada Example"]) == 0
     assert sorted(p.name for p in (project / "approvals").iterdir()) == [
-        "0000-0002-1825-0097.yaml"]  # fmt: skip
+        "0000-0002-1825-0097-ada-example.yaml"]  # fmt: skip
     project_, report = load_project(project)
     found = [*report.findings, *gate_report(project).findings]
     from manuscript_guard.approvals import check_approvals
 
     found += check_approvals(project_).findings
-    # What names the iD says only that the shared file is the other author's.
-    assert [(f.code, f.message) for f in found if "0000-0002-1825-0097" in f.message
-            or "ORCID" in f.message] == [("approval-missing", "Blaise Sample has not approved "
-                                          "the manuscript: 0000-0002-1825-0097.yaml is Ada "
-                                          "Example's")]  # fmt: skip
+    assert [f.code for f in found if "0000-0002-1825-0097" in f.message
+            or "ORCID" in f.message] == []  # fmt: skip
+    assert [(f.code, f.message) for f in check_approvals(project_).findings] == [
+        ("approval-missing", "Blaise Sample has not approved the manuscript")]
+
+
+def test_an_approval_of_one_author_does_not_stand_for_another_of_their_address(
+    project: Path,
+) -> None:
+    """Corruption for `path_of`: one author approves, and the other, who gives the same address,
+    has approved nothing. Then the other approves, and the first one's word is still theirs."""
+    from manuscript_guard.cli import main
+
+    authors = project / "authors.yaml"
+    document = yaml.safe_load(authors.read_text(encoding="utf-8"))
+    for author in document["authors"]:
+        author.update(email="statistics@example.org")
+        author.pop("orcid", None)
+    authors.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), "utf-8")
+    assert main(["approve", str(project), "--as", "Ada Example"]) == 0
+    assert _approvals_said(project) == [("approval-missing", "Blaise Sample")]
+    assert main(["approve", str(project), "--as", "Blaise Sample"]) == 0
+    assert _approvals_said(project) == []
 
 
 def test_an_approval_covers_the_title_page_the_authors_put_their_names_to(
@@ -55044,6 +55068,26 @@ def test_word_s_owner_file_is_no_built_document(project: Path) -> None:
     assert _documents_said(project) == [("document-stale", "manuscript.docx")]
 
 
+@pytest.mark.parametrize(("name", "options"), [
+    ("old-draft.docx", []), ("manuscript.docx", ["--document", "build/manuscript.docx"])])
+def test_submit_stops_at_a_stale_document_it_does_not_write_again(
+    project: Path, capsys, name: str, options: list[str]
+) -> None:
+    """It sets aside that `build/manuscript.docx` is stale where it writes it anew. One that no
+    build writes, and one that is given to be packed as it is, go to nobody while they are of an
+    earlier version."""
+    from manuscript_guard.cli import main
+
+    _a_docx(project / "build" / name, stamp="0" * 64)
+    options = [str(project / one) if "/" in one else one for one in options]
+    capsys.readouterr()
+    assert main(["submit", str(project), "--offline", *options]) == 1
+    assert f"{name} was built from a different manuscript" in capsys.readouterr().out
+    assert not (project / "build" / "submission").exists()
+    # It stops at its checks, before anything is built.
+    assert [one.name for one in (project / "build").glob("*.docx")] == [name]
+
+
 def test_a_pack_of_an_earlier_text_is_said_at_submission(project: Path) -> None:
     """A word changed after `submit` made the pack: the check named the document in `build/` and
     said nothing of the pack, which is what the journal receives (2026-12-30). So of a result, and
@@ -55076,6 +55120,26 @@ def test_a_pack_of_an_earlier_text_is_said_at_submission(project: Path) -> None:
         assert was in text, was
         path.write_text(text.replace(was, now, 1), encoding="utf-8")
         assert said() == [("G1", "warn", part)], path
+
+
+def test_an_old_supplement_in_a_pack_is_said_at_submission(project: Path, tmp_path: Path) -> None:
+    """`submit --document` packs the supplement that lies beside the document. One of an earlier
+    text went with a document of the text there is, and the pack was said to be current (#1394)."""
+    from test_pack_stale import _word_file
+
+    from manuscript_guard.build import assemble_pack
+    from manuscript_guard.gates.pack import check_pack, standing
+    from manuscript_guard.gates.review import document_digest
+
+    now = load_project(project)[0]
+    _word_file(tmp_path / "manuscript.docx", stamp=document_digest(now))
+    for stamp, said in ((document_digest(now), []), ("0" * 64, ["supplementary.docx"])):
+        _word_file(tmp_path / "supplementary.docx", stamp=stamp)
+        given = tmp_path / "manuscript.docx"
+        assemble_pack(now, given, of=standing(now, given=given))
+        found = check_pack(now, "submission").findings
+        assert [(one.code, one.severity) for one in found] == [("pack-stale", "warn")] * len(said)
+        assert [name for name in said if name not in str(found[0].message)] == []
 
 
 def test_a_document_held_open_is_named_before_pandoc_runs(project: Path, monkeypatch,

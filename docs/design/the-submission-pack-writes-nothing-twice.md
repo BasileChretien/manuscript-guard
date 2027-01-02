@@ -104,6 +104,13 @@ the stamp held the values of `attested.yaml` is held to the rest (`stamp_holds`)
 was of other sources where nothing had changed, and again each time it was packed (round 2 of #1389).
 The stamp says nothing of a picture, and Known gaps has it.
 
+The supplement and the boxes beside that document are packed with it, and each may be of another
+build. An old supplement went with a document of the paper as it is, and the pack was said to be
+current (the review of #1394). So each Word document packed beside the main one is held to its own
+record, and the manifest lists those that what it says of the paper is not true of (`beside`), with
+what each was built from. Where that alone is wrong, what to do is to put the one `build` makes in its
+place, and not to take the document's edits into the manuscript.
+
 A warning at submission, not a failure: `submit` refuses while a check fails, and it is what makes the
 pack again. A note at an earlier stage, and once a revision is opened: the pack is then the one the
 journal has, and the paper is to change.
@@ -113,3 +120,18 @@ what is not in it and why; what is left for a person; and why no pack was made. 
 is recorded as `build --json` records one (`build_told`), and the rest beside it (`submit_told`), each
 told where it is printed. The checks run before the pack is made, and read the one on disk: what they
 found of it is not said of the one that takes its place.
+
+`submit --made` says which pack is there, and makes none. The desktop app's page went by its own last
+run, and called "done" a pack deleted since, or made again at a terminal with `--skip-checks`
+(2027-01-01). Only the folder can say, so the manifest is taken away before anything else in it and
+written last: files with no manifest are a part of a pack, whatever stopped `submit`. Where it did stop
+after the earlier pack had gone, it said why and not that the pack was gone; now it says both
+(`emptied`). A document of the pack that Word has open, as while its citations are refreshed, stops it
+before anything is taken away: Windows keeps that file, and had let the others go. What has changed in the paper is G1's to say, here as in
+`check`, and a part that the manifest does not give, as an earlier version wrote it, is named as not
+compared: silence about it read as "nothing has changed". The manifest gives each file's kind, which
+`submit --json` alone knew.
+
+`submit` sets aside what G1 finds stale of the Word documents it writes itself, as `build` does. It
+refused them, so that every change to the paper needed a `build` before the `submit` that builds the
+same documents. A stale document it does not write still stops it.

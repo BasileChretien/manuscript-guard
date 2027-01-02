@@ -47,5 +47,17 @@ fingerprint is made of.
 `--json` writes nothing and is refused with `--as`, so that no line that reads as an approval
 leaves none.
 
+The file is named by the ORCID iD, or else by the e-mail address. Two authors who give their
+laboratory's address had one file: the second approval took the first one's place, and the address
+given to `--as` was the first author's, whoever gave it (2027-01-01). Each now has a file of their
+own, which the address and their name both name, and the address names neither. An approval given
+before that is read where it is and renewed there, so that no author has two. Refusing the address
+was the other way: two people may well have one, and a project that works would have stopped.
+
+Of the built documents, only those the paper as it is makes are listed. A supplement taken out of the
+paper leaves its document in the build folder, which no build renews: it was of an `earlier` version
+for good, and a program waited for the newest of it before it asked an author. G1 finds that document
+stale as before, and says now that it is to be moved out, where it said to build again.
+
 A co-author who has nothing installed approves on their checker page, and `checker import` writes
 the same record, with the page it came by ("A co-author approves the paper on their page").

@@ -354,11 +354,11 @@ def test_whatever_a_line_of_the_draft_holds_it_is_known_again(tmp_path: Path, wo
     from manuscript_guard.comparing.letters import read_text_of
 
     path = tmp_path / "report.docx"
-    kinds = ("note", "heading", "under", "said", "point", "more", "quoted")
+    kinds = ("note", "heading", "under", "said", "point", "more", "quoted", "model")
     draft.write(path, Draft([Block(kind, words, own=own) for kind in kinds
                              for own in (True, False)]))  # fmt: skip
     kept, left_out = not_the_draft_s(path, read_text_of(path, "it"))
-    assert (kept.strip(), left_out) == ("", 14)
+    assert (kept.strip(), left_out) == ("", 16)
 
 
 def test_what_the_letter_quotes_of_the_draft_is_still_the_referee_s_report(

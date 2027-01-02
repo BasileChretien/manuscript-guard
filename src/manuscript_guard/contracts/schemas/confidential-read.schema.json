@@ -21,6 +21,7 @@
     "fingerprint",
     "reading",
     "kept",
+    "draft",
     "failed"
   ],
   "additionalProperties": false,
@@ -200,8 +201,16 @@
         "null"
       ]
     },
+    "draft": {
+      "description": "The file named with --report-draft, where the draft was written; null where none was asked for, or it could not be.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S"
+    },
     "failed": {
-      "description": "Why there is no reading, or why it was not kept, or null. The paper was given to the model on this computer all the same.",
+      "description": "Why there is no reading, or why it or its draft was not kept, or null. The paper was given to the model on this computer all the same.",
       "type": [
         "object",
         "null"
@@ -213,7 +222,7 @@
       "additionalProperties": false,
       "properties": {
         "why": {
-          "description": "not-here: Ollama says that the model does not run here. went-on: it says that it passed the text on. too-long: the paper, or the paper with an answer, is more than the model holds. cut: the model did not read all of it. cut-short: its answer was not finished. timeout: it did not answer in time. unreadable: its answer is of another shape. not-kept: the file could not be written, and the reading is given here. failed: anything else that Ollama said.",
+          "description": "not-here: Ollama says that the model does not run here. went-on: it says that it passed the text on. too-long: the paper, or the paper with an answer, is more than the model holds. cut: the model did not read all of it. cut-short: its answer was not finished. timeout: it did not answer in time. unreadable: its answer is of another shape. not-kept: the file could not be written, and the reading is given here. no-draft: the draft could not be written, and the reading is kept. failed: anything else that Ollama said.",
           "enum": [
             "not-here",
             "went-on",
@@ -223,6 +232,7 @@
             "timeout",
             "unreadable",
             "not-kept",
+            "no-draft",
             "failed"
           ]
         },

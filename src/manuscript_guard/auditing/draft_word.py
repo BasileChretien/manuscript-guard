@@ -42,7 +42,7 @@ _NAMED = re.compile(r"`([^`]+)`")
 #: The style of each kind of paragraph, by `draft`'s names for them.
 _STYLES = {
     "note": "DraftNote", "heading": "Heading1", "under": "Heading2", "said": "",
-    "point": "ListBullet", "more": "ListContinue", "quoted": "QuotedWords",
+    "point": "ListBullet", "more": "ListContinue", "quoted": "QuotedWords", "model": "",
 }  # fmt: skip
 
 #: The document variables that hold a sum of each line of the draft, by how their names begin;
@@ -140,23 +140,32 @@ _STYLE_SHEET = (
              '<w:noProof/><w:color w:val="595959"/>')
     + '<w:style w:type="character" w:customStyle="1" w:styleId="NamedOption">'
     '<w:name w:val="Named option"/><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" '
-    'w:cs="Consolas"/><w:noProof/></w:rPr></w:style></w:styles>'
+    'w:cs="Consolas"/><w:noProof/></w:rPr></w:style>'
 )  # fmt: skip
+#: The style of the mark that a model's paragraph begins with, and not of the paragraph: whoever
+#: deletes the mark has a paragraph like the others. Only a file that a model wrote in has it.
+_MODEL_MARK = (
+    '<w:style w:type="character" w:customStyle="1" w:styleId="ModelMark">'
+    '<w:name w:val="Model mark"/><w:rPr><w:b/><w:noProof/><w:color w:val="B4400A"/></w:rPr>'
+    "</w:style>"
+)
 
 
-#: What sets the name of an option apart in its sentence.
+#: What sets the name of an option apart in its sentence, and the mark of a model's paragraph.
 _APART = '<w:rPr><w:rStyle w:val="NamedOption"/></w:rPr>'
+_MARKED = '<w:rPr><w:rStyle w:val="ModelMark"/></w:rPr>'
 
 
 def made(blocks: Sequence[Block]) -> bytes:
     """The Word file of a draft's paragraphs."""
+    mark = _MODEL_MARK if any(block.kind == "model" for block in blocks) else ""
     body = "".join(_paragraph(block) for block in blocks)
     parts = {
         "[Content_Types].xml": _TYPES,
         "_rels/.rels": _ROOT,
         "word/document.xml": f"{_HEAD}<w:document {_W}><w:body>{body}</w:body></w:document>",
         "word/_rels/document.xml.rels": _PARTS,
-        "word/styles.xml": _STYLE_SHEET,
+        "word/styles.xml": f"{_STYLE_SHEET}{mark}</w:styles>",
         "word/numbering.xml": _NUMBERING,
         _SETTINGS_PART: f"{_SETTINGS}{_marked(blocks)}</w:settings>",
     }
@@ -208,19 +217,25 @@ def _paragraph(block: Block) -> str:
     style = _STYLES[block.kind]
     kind = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
     runs = "".join(
-        f"<w:r>{_APART if named else ''}{_text(words)}</w:r>" for words, named in _runs(block)
+        f"<w:r>{face}{_text(words)}</w:r>" for words, face in _runs(block)
     )
     return f"<w:p>{kind}{runs}</w:p>"
 
 
-def _runs(block: Block) -> Iterator[tuple[str, bool]]:
-    """The block's words, and whether each piece is the name of an option or of a code."""
+def _runs(block: Block) -> Iterator[tuple[str, str]]:
+    """The block's words, and the face of each piece: that of the name of an option or of a code,
+    or of the mark that a model's paragraph begins with."""
+    if block.kind == "model":
+        mark, space, words = block.text.partition(" ")
+        yield mark, _MARKED
+        yield space + words, ""
+        return
     if not block.own:
-        yield block.text, False
+        yield block.text, ""
         return
     for at, words in enumerate(_NAMED.split(block.text)):
         if words:
-            yield words, at % 2 == 1
+            yield words, _APART if at % 2 else ""
 
 
 def _text(words: str) -> str:

@@ -152,10 +152,12 @@ Markdown, are written by the code that is there. In this order:
    what the model did, and nothing of what the reviewer did, which the engine cannot know;
 6. **"For the editor alone"**, with nothing under it. It is last, so that it can be cut off.
 
-**Each paragraph of the model begins with `[Model]`**, and has a style of its own in Word. A colour
-alone is lost where a report is pasted into a journal's form. To take the mark away is to take the
-paragraph over: when the revision comes, `compare --comments` leaves out the lines of a Word draft
-that nobody changed, and a paragraph as the model left it, mark and all, is one of those.
+**Each paragraph of the model begins with `[Model]`**, a word that stands out in Word by a style of its
+own. The style is on the word and not on the paragraph, so that whoever deletes the word has a
+paragraph like the others, and the finished report says nothing more of it. A colour alone is lost
+where a report is pasted into a journal's form. To take the mark away is to take the paragraph over:
+when the revision comes, `compare --comments` leaves out the lines of a Word draft that nobody
+changed, and a paragraph as the model left it, mark and all, is one of those.
 
 ## What it does not do
 

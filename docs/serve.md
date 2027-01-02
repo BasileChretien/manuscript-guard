@@ -965,7 +965,12 @@ there is none, in a word and in a sentence. Where the word is `not-kept`, the fi
 written, and `reading` has it all the same.
 
 Say beside the points that a model is often wrong. What is in `apart` is not for use, and `why` says
-why: show it apart or not at all. A front end that writes a report from the points marks each
+why: show it apart or not at all.
+
+`report_draft` writes the beginning of the person's report, `.md` or `.docx`, beside `model` or, without
+it, from the newest reading in the folder: no model is then asked, so there is no question and no
+`agreed`. Each paragraph of the model's begins with `[Model]`. `draft` is the file, or null where it
+could not be written, which `failed` says (`no-draft`). A front end that writes one itself marks each
 paragraph as the model's until the person has taken it over.
 
 It is an `act`: only the person's own click starts it.

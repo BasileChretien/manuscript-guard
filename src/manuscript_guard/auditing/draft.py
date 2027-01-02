@@ -54,13 +54,16 @@ _KINDS = {".docx": "Word", ".md": "Markdown", ".markdown": "Markdown", ".txt": "
 Show = Callable[[Path], str]
 
 #: What a paragraph of the draft is: its first line, a heading and one under it, a paragraph of
-#: the draft's own, a point of a list, what is said more of the point before, and the words of
-#: the paper that point is about.
-NOTE, HEADING, UNDER, SAID, POINT, MORE, QUOTED = (
-    "note", "heading", "under", "said", "point", "more", "quoted",
+#: the draft's own, a point of a list, what is said more of the point before, the words of
+#: the paper that point is about, and a paragraph a model wrote, which begins with `MODEL_S`
+#: (`confidential_report`).
+NOTE, HEADING, UNDER, SAID, POINT, MORE, QUOTED, MODEL = (
+    "note", "heading", "under", "said", "point", "more", "quoted", "model",
 )  # fmt: skip
 _OPENS = {NOTE: "", HEADING: "## ", UNDER: "### ", SAID: "", POINT: "- ", MORE: "  ",
-          QUOTED: "  "}  # fmt: skip
+          QUOTED: "  ", MODEL: ""}  # fmt: skip
+#: A word and no colour alone: a colour is gone once the text is pasted into a journal's form.
+MODEL_S = "[Model]"
 #: The kinds that follow the paragraph before with no blank line between, in Markdown: a point
 #: only where one stands before it.
 _IN_A_LIST = frozenset({POINT, MORE, QUOTED})

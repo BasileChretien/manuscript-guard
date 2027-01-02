@@ -254,7 +254,7 @@ def _gone(seen: Look, left: list[Left]) -> list[str]:
 
     if [one.path for one in left] == ["."]:
         return [f"{_many(seen)} deleted for good. The folder {seen.folder} is empty, and stays: "
-                f"{left[0].why}"]  # fmt: skip
+                f"{left[0].why}", _BEYOND, *_beyond(seen)]  # fmt: skip
     if left:
         what = ("still marked. Close what has it open, and delete it again"
                 if os.path.lexists(seen.folder / MARK) else "no longer marked. Delete it by hand")

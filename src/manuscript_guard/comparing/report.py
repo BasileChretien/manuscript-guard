@@ -26,6 +26,7 @@ from manuscript_guard.auditing.draft_word import not_the_draft_s
 from manuscript_guard.auditing.progress import step
 from manuscript_guard.auditing.report import Item, about, placed
 from manuscript_guard.comparing import differences, letters
+from manuscript_guard.comparing.commands import left_out_said
 from manuscript_guard.comparing.differences import GATE
 from manuscript_guard.comparing.versions import Version, read_version
 from manuscript_guard.findings import INFO, lines_withheld, posix_path
@@ -37,7 +38,8 @@ VERSIONS = "Versions"
 AUDITED = "v2 audited"
 ORDER = (
     VERSIONS, differences.SECTIONS, differences.TABLES, differences.FIGURES,
-    differences.NUMBERS, differences.CLAIMS, AUDITED, letters.LETTER, letters.COMMENTS,
+    differences.COMMANDS, differences.NUMBERS, differences.CLAIMS, AUDITED, letters.LETTER,
+    letters.COMMENTS,
 )  # fmt: skip
 NEW_IN_V2 = "new in v2"
 STOOD_IN_V1 = "stood in v1"
@@ -72,8 +74,8 @@ def compare(old: Path, new: Path, letter: Path | None = None,
     step("differences")
     unmarked = [*_read(was, now, letter, comments, drafted),
                 *differences.sections(was, now), *differences.tables(was, now),
-                *differences.figures(was, now), *differences.numbers(was, now),
-                *differences.claim_moves(was, now)]  # fmt: skip
+                *differences.figures(was, now), *differences.commands(was, now),
+                *differences.numbers(was, now), *differences.claim_moves(was, now)]  # fmt: skip
     found.items = [(item, "") for item in unmarked] + audited(was, now, found.exact)
     if letter_text is not None:
         step("letter")
@@ -107,6 +109,10 @@ def _read(old: Version, new: Version, letter: Path | None, comments: Path | None
                         version.path), which, NONE) for version, which in named]  # fmt: skip
     found += [Item(VERSIONS, GATE, "version-not-numbered", note, INFO, False, version.path)
               for version in (old, new) for note in version.notes]  # fmt: skip
+    found += [about(Item(VERSIONS, GATE, "version-commands",
+                         left_out_said(version.left_out, version.commands), INFO, False,
+                         version.path), which, NONE)
+              for version, which in named if version.left_out]  # fmt: skip
     found += [about(Item(VERSIONS, GATE, "version-pdf", described(version.pdf), INFO, False,
                          version.path), which, NONE)
               for version, which in named if version.pdf is not None]  # fmt: skip
@@ -238,6 +244,7 @@ def counts(found: Comparison) -> dict[str, int]:
         "sections_v2": sum(1 for h in found.new.sections if h.level),
         "tables_v1": len(found.old.tables), "tables_v2": len(found.new.tables),
         "figures_v1": len(found.old.figures), "figures_v2": len(found.new.figures),
+        "commands_changed": codes["command-changed"],
         "facts_changed": codes["fact-changed"], "facts_gone": codes["fact-gone"],
         "facts_new": codes["fact-new"],
         "claims_moved": sum(1 for item, _m in found.items if item.section == differences.CLAIMS),

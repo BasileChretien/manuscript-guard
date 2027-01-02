@@ -245,3 +245,31 @@ kind stands each place, as the editor's report says it, and up to 200 characters
 the finding quotes; a place in the journal's profile is left out, as the authors do not have
 that file. It is a function of the report, as the report draft is, written by the same rule
 (`draft.refused`, mode "x"), never to the report draft's file, and a reader option.
+
+## What the text of a LaTeX version leaves out is said (2027-01-02)
+
+The reader of LaTeX leaves a command it does not know out of the text, and prints its arguments.
+So `compare` said "the same in both versions" of a section whose "We counted \total{} adults" had
+gone from 412 to 421 in the preamble, and of one whose displayed formula had changed; and a model
+that reads a paper on the person's computer was given "We counted adults".
+
+Three ways were weighed. To print what each definition gives, in every view, changes what every
+rule reads, and is not exact for each: it is a change of its own, measured on the corpus. To put
+the command's name in the compared text would make `\total` a word of the authors', which a letter
+never quotes. So the text stays as it was, and beside it each section, table and caption is kept
+with a mark where a command or a displayed formula stands (`comparing.commands`). Two that read the
+same are the same only where the marks are too, and where each command stands for the same.
+
+What a command prints is worked out where that is exact (`text.latex.defined`): defined once, its
+arguments in braces, and its body only text, other such commands, and the few of LaTeX's that print
+their argument or nothing. Any other is given as typed, and a difference in what is typed counts.
+A colour round the words of a revision prints its argument and no more, so it counts nowhere: a
+paper sent with its new words in red would otherwise have no section left that is the same. A
+command counts only where the reader would print it (`Reading.commands`), so that one that sizes a
+picture changes no section.
+
+In the two texts that are read by a person or a model, the arguments of such a command are parted
+by a space: `\ci{1.10}{1.83}` read "1.101.83". The model is given the command's name where it
+stands, since "We counted adults" looks like the authors' fault, and is told what it stands for.
+What the journal received (`respond --sent`) is read as before: a revision is held to it sentence
+by sentence, and one that reads otherwise would be taken for a new one.

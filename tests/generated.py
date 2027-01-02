@@ -35655,3 +35655,141 @@ def telephones_and_results(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, b
             result = _in_figures(draw, draw(st.sampled_from(shapes)))
             put(draw(st.sampled_from(lines)), {"r": result}, False)
     return text, places
+
+
+# ------------------------------------------------- two versions, and the authors' own commands
+
+#: Names an author gives a command, none of which LaTeX or a package has.
+_OWN_COMMANDS = ("total", "asked", "nmen", "cohortsize", "reply", "followup", "ourdrug", "mainhr",
+                 "siteslost", "ciOf", "newtext", "sizer", "inner", "unusedone")  # fmt: skip
+#: Each way a preamble defines one that takes nothing, and one that takes two arguments.
+_DEFINES_ONE = ("\\newcommand{{\\{name}}}{{{body}}}", "\\newcommand*{{\\{name}}}{{{body}}}",
+                "\\def\\{name}{{{body}}}", "\\providecommand{{\\{name}}}{{{body}}}",
+                "\\DeclareRobustCommand{{\\{name}}}{{{body}}}",
+                "\\newcommand\\{name}{{{body}}}% for the text",
+                "\\NewDocumentCommand{{\\{name}}}{{}}{{{body}}}")  # fmt: skip
+_DEFINES_TWO = ("\\newcommand{{\\{name}}}[2]{{{body}}}", "\\def\\{name}#1#2{{{body}}}",
+                "\\NewDocumentCommand{{\\{name}}}{{m m}}{{{body}}}")  # fmt: skip
+#: Where a sentence has one.
+_PRINTED_IN = ("We counted {use} adults in all.", "There were fewer (by {use}) in the spring.",
+               "The rest left\\footnote{{In all, {use} of them.}} before the end.",
+               "It was \\textbf{{about {use}}} over the year.", "In all, {use}~people replied.",
+               "{use} of them came back.")  # fmt: skip
+
+
+@st.composite
+def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    """Two versions of one paper, each the files it is in by name, with a section of its own for
+    each way a command of the authors', or a displayed formula, can change or stay, and what
+    `compare` is to say: `codes`, the code of each section by its title; `changed`, the commands
+    whose change is a fact of its own; `left_out`, those whose words the text of each version
+    leaves out; and `pairs`, the numbers that stand side by side as two arguments.
+
+    Every example holds one of each: a command that prints another number in v2, one defined
+    otherwise that prints the same, one of two arguments whose words changed, one that prints its
+    arguments and no more, the colour round a revision's words, one that uses another that
+    changed, one whose body is not read exactly, one that sizes a picture, one that nothing uses,
+    one that another takes the place of; a displayed formula that changed and one that did not;
+    and a section with no command, the same and changed."""
+    names = iter(draw(st.permutations(_OWN_COMMANDS)))
+    numbers = iter(draw(st.lists(st.integers(1000, 9999), min_size=40, max_size=40, unique=True)))
+    preambles: list[list[str]] = [[], []]
+    sections: list[tuple[str, str, str, str]] = []
+    changed, left_out, pairs = set(), set(), []
+
+    def defines(ways: tuple[str, ...], name: str, *bodies: str) -> None:
+        """Define `name` in each version, by two ways drawn apart."""
+        for lines, body in zip(preambles, bodies, strict=True):
+            lines.append(draw(st.sampled_from(ways)).format(name=name, body=body))
+
+    def section(code: str, was: str, now: str | None = None) -> None:
+        title = " ".join(draw(st.sampled_from(FILLER)) for _ in range(2))
+        sections.append((f"{title} {len(sections) + 1}", code, was, was if now is None else now))
+
+    def sentence(use: str) -> str:
+        return draw(st.sampled_from(_PRINTED_IN)).format(use=use)
+
+    def two() -> tuple[str, str]:
+        return str(next(numbers)), str(next(numbers))
+
+    # It prints another number.
+    name, (was, now) = next(names), two()
+    defines(_DEFINES_ONE, name, was, now)
+    section("section-command", sentence(f"\\{name}{{}}"))
+    changed.add(name)
+    left_out.add(name)
+    # It is defined otherwise, and prints the same.
+    name, (was, _now) = next(names), two()
+    defines(_DEFINES_ONE, name, was, draw(st.sampled_from((
+        f"\\textbf{{{was}}}", f"{was}\\xspace", f"{{\\color{{red}}{was}}}"))))  # fmt: skip
+    section("section-same", sentence(f"\\{name}{{}}"))
+    left_out.add(name)
+    # It puts other words round its arguments.
+    name, (was, now), (low, high) = next(names), two(), two()
+    defines(_DEFINES_TWO, name, f"({was} CI #1 to #2)", f"({now} CI #1 to #2)")
+    gap = draw(st.sampled_from(("", " ")))
+    section("section-command", sentence(f"\\{name}{{{low}}}{gap}{{{high}}}"))
+    pairs.append((low, high))
+    changed.add(name)
+    left_out.add(name)
+    # It is the colour of what is new, and prints its argument and no more.
+    name, (was, _now) = next(names), two()
+    for lines, body in zip(preambles, draw(st.permutations((
+            "#1", "\\textcolor{red}{#1}"))), strict=True):  # fmt: skip
+        lines.append(f"\\newcommand{{\\{name}}}[1]{{{body}}}")
+    said = sentence(f"\\{name}{{{was}}}")
+    section("section-same", *draw(st.permutations((said, said.replace(
+        f"\\{name}{{{was}}}", was)))))  # fmt: skip
+    # It uses another, which changed.
+    name, inner, (was, now) = next(names), next(names), two()
+    defines(_DEFINES_ONE, inner, was, now)
+    defines(_DEFINES_ONE, name, *[f"\\{inner}{{}} or so\\footnotemark"] * 2)
+    section("section-command", sentence(f"\\{name}{{}}"))
+    changed.add(inner)
+    left_out.add(name)
+    # What it prints is not worked out: it is as it is typed.
+    name, (was, now) = next(names), two()
+    defines(_DEFINES_ONE, name, f"\\num{{{was}}}", f"\\num{{{now}}}")
+    section("section-command", sentence(f"\\{name}{{}}"))
+    changed.add(name)
+    left_out.add(name)
+    # It sizes a picture, and prints nothing.
+    name, (was, now) = next(names), two()
+    defines(_DEFINES_ONE, name, f"{was}pt", f"{now}pt")
+    section("section-same", f"{sentence('some')}\n\n\\includegraphics[width=\\{name}]{{plot}}")
+    # Nothing uses it.
+    name, (was, now) = next(names), two()
+    defines(_DEFINES_ONE, name, was, now)
+    # Another stands in its place.
+    name, other, (was, now) = next(names), next(names), two()
+    defines(_DEFINES_ONE, name, was, was)
+    defines(_DEFINES_ONE, other, now, now)
+    said = sentence(f"\\{name}{{}}")
+    section("section-command", said, said.replace(f"\\{name}", f"\\{other}"))
+    replaced = (name, other)
+    # Displayed formulas, and words alone.
+    (was, now), (same, _other) = two(), two()
+    opens, closes = draw(st.sampled_from((
+        ("\\[", "\\]"), ("$$", "$$"), ("\\begin{equation}", "\\end{equation}"),
+        ("\\begin{align*}", "\\end{align*}"))))  # fmt: skip
+    said = [f"{sentence('some')}\n{opens} r = VALUE {closes}\nAs said." for _ in range(2)]
+    section("section-formula", *(said[0].replace("VALUE", one) for one in (was, now)))
+    section("section-same", said[1].replace("VALUE", same),
+            said[1].replace("VALUE", f"{same} \\nonumber "))  # fmt: skip
+    section("section-same", sentence("some"))
+    (was, now) = two()
+    section("section-changed", sentence(was), sentence(now))
+    order = draw(st.permutations(range(len(sections))))
+    apart = draw(st.booleans())
+    versions = []
+    for at, preamble in enumerate(preambles):
+        lines = "\n".join(draw(st.permutations(preamble))) + "\n"
+        body = "\n\n".join(f"\\section{{{sections[k][0]}}}\n{sections[k][2 + at]}" for k in order)
+        versions.append({"main.tex": "\\documentclass{article}\n"
+                         + ("\\input{macros}\n" if apart else lines)
+                         + f"\\begin{{document}}\n{body}\n\\end{{document}}\n",
+                         **({"macros.tex": lines} if apart else {})})  # fmt: skip
+    return versions, {
+        "codes": {title: code for title, code, _was, _now in sections}, "changed": changed,
+        "left_out": [left_out | {replaced[0]}, left_out | {replaced[1]}], "pairs": pairs,
+    }

@@ -282,6 +282,10 @@ class Reading:
     #: which takes no short title in brackets: a use that gives one is refused where it
     #: prints, in this file and in the others of its tree (Basile, 2026-11-22).
     no_short: tuple[str, ...] = ()
+    #: Each command the reader does not know, an author's or a package's, where it would print,
+    #: outside a definition's body: where it starts, past its name, and its name. The view
+    #: leaves it out and prints its arguments (`comparing.commands` says what is left out).
+    commands: tuple[tuple[int, int, str], ...] = ()
 
 
 #: The level of each sectioning command, as Markdown's `#` counts it; a part stands over a
@@ -613,7 +617,7 @@ def _before(reading: Reading, at: int) -> Reading:
         figures=spans(reading.figures), references=spans(reading.references),
         bodies=spans(reading.bodies), pointers=spans(reading.pointers),
         comments=spans(reading.comments), unprinted=spans(reading.unprinted),
-        graphics=spans(reading.graphics),
+        graphics=spans(reading.graphics), commands=spans(reading.commands),
         encodings=tuple(where for where in reading.encodings if where < at),
         skipped=tuple(block for block in reading.skipped if block.offset < at),
     )
@@ -906,6 +910,8 @@ class _Reader:
         #: The packages the other files of the tree load.
         self.loaded = loaded
         self.encodings: list[int] = []
+        #: The commands the reader does not know that would print (`Reading.commands`).
+        self.commands: list[tuple[int, int, str]] = []
         self.heading_at = -1
         #: What a picture prints as text (`pictures.py`): each brace that opens one, with where
         #: its prose starts, and each text without braces.
@@ -962,7 +968,7 @@ class _Reader:
                  tuple(self.graphics), tuple(self.defined_delimited),
                  tuple(self.defined_own), tuple(self.defined_literal),
                  tuple(self.encodings), tuple(self.skipped),
-                 tuple(self.defined_no_short))  # fmt: skip
+                 tuple(self.defined_no_short), tuple(self.commands))  # fmt: skip
         if self.refused is None:
             return Reading(masked, (), *found)
         # Past the refusal nothing is read, its line breaks kept (`_unread`), and nothing the
@@ -1477,6 +1483,7 @@ class _Reader:
                 self._declares(name, end)
             self.command, self.pending = name, COMMANDS[name]
         elif name in self.literal:
+            self._passed_over(name, at, end)
             self._past_delimiter(name, at, end)
         elif self._unknown_citation(name):
             # A citation command the reader does not know would hide its keys from G7 (DESIGN.md,
@@ -1486,6 +1493,13 @@ class _Reader:
             self._refuse("tex-refused", at, _not_read(f"\\{name}", said), "unknown-citation")
         elif _near_binding(name) and _LOOKS_BOUND.match(self.text, end):
             self.suspects.append((at, self._suspect_end(at)))
+        else:
+            self._passed_over(name, at, end)
+
+    def _passed_over(self, name: str, at: int, end: int) -> None:
+        """Record a command the reader does not know where it would print."""
+        if self._prints():
+            self.commands.append((at, end, name))
 
     def _machinery(self, name: str) -> bool:
         """Whether a command refused elsewhere is accepted here: in a reference list typed in

@@ -421,6 +421,9 @@ _COMPARED = frozenset({
     "fact-changed", "fact-gone",
     "section-moved", "table-not-read", "version-not-numbered", "version-read", "file-read",
     "quotation-unpaired",
+    # And of a LaTeX version's own commands and displayed formulas (`comparing.commands`).
+    "command-changed", "section-command", "section-formula", "table-command", "figure-command",
+    "version-commands",
     # And of a version that is a PDF (`auditing.pdf`).
     "version-pdf", "displays-not-compared", "tables-read-as-prose",
     # And of the authors' letter and the referee's own comments (`comparing.letters`).

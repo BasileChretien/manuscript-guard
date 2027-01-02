@@ -41806,7 +41806,105 @@ def _each_number_of(text: str, facts: tuple[str, ...]) -> Iterator[tuple[int, in
             yield found.span()
 
 
+# ------------------------------------------------- two versions, and the authors' own commands
+
+from generated import latex_two_versions  # noqa: E402
+
+from manuscript_guard.comparing import commands as own_commands  # noqa: E402
+from manuscript_guard.comparing import differences as versions_apart  # noqa: E402
+from manuscript_guard.comparing import versions as versions_read  # noqa: E402
+
+
+@holds(25, latex_two_versions())
+def test_a_section_is_the_same_where_its_words_its_commands_and_its_formulas_are(
+    drawn: tuple[list[dict[str, str]], dict[str, Any]],
+) -> None:
+    """Of two versions of a LaTeX paper, a section whose words are the same is said to be the same
+    where each command of the authors' own in it prints the same too, and each displayed formula
+    is as it was, and nowhere else; a command that prints otherwise, and is used in both, is a fact
+    of its own, or the one it uses is. Each version names the commands whose words its text leaves
+    out, a version set beside itself differs nowhere, what is marked is the text that is compared,
+    and two arguments side by side are two words, in that text and in the one a model is given."""
+    files, expected = drawn
+    with tempfile.TemporaryDirectory() as folder:
+        mains = []
+        for at, version in enumerate(files, 1):
+            (Path(folder) / f"v{at}").mkdir()
+            for name, text in version.items():
+                (Path(folder) / f"v{at}" / name).write_text(text, encoding="utf-8")
+            mains.append(Path(folder) / f"v{at}" / "main.tex")
+        old, new = (versions_read.read_version(main) for main in mains)
+        given = versions_read.read_for_a_model(mains[1])
+
+    def codes(was: Any, now: Any) -> dict[str, str]:
+        found = versions_apart.sections(was, now)
+        return {re.search(r"'([^']+)'", one.message)[1]: one.code for one in found
+                if "before the first heading" not in one.message}  # fmt: skip
+
+    assert codes(old, new) == expected["codes"], files
+    facts = {re.match(r"\\(\w+)", one.message)[1] for one in versions_apart.commands(old, new)}
+    assert facts == expected["changed"], files
+    for version, left_out in zip((old, new), expected["left_out"], strict=True):
+        assert set(codes(version, version).values()) == {"section-same"}, files
+        assert not versions_apart.commands(version, version), files
+        assert set(version.left_out) == left_out, files
+        for one in version.sections:
+            assert own_commands.unmarked(one.marked).split() == one.body.split(), files
+    for name in expected["left_out"][1]:
+        assert re.search(rf"\\{name}\b", given.text), files
+    for low, high in expected["pairs"]:
+        for text in (old.text, new.text, given.text):
+            assert re.search(rf"(?<!\d){low}\s+{high}(?!\d)", text), files
+
+
+def _a_command_s_definition_is_not_compared(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands.Both, "stands_otherwise", lambda self, text: [])
+
+
+def _a_command_is_not_marked(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands.Both, "written", lambda self, text: own_commands.unmarked(text))
+
+
+def _what_a_command_uses_is_not_followed(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands.Commands, "within", lambda self, name: ())
+
+
+def _a_colour_round_the_words_is_a_change(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands.Commands, "adds_nothing", lambda self, name: False)
+
+
+def _a_definition_is_compared_as_it_is_typed(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands.Commands, "prints", lambda self, name: None)
+
+
+def _a_displayed_formula_is_not_compared(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands, "_with_formulas", lambda text: "")
+
+
+def _two_arguments_are_run_together(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands, "_between", lambda *given: iter(()))
+
+
+def _a_command_that_prints_nothing_counts(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(latex_mask._Reader, "_prints", lambda self: True)
+
+
+_COMMANDS_BROKEN = {
+    "a command's definition is not compared": _a_command_s_definition_is_not_compared,
+    "a command is not marked where it stands": _a_command_is_not_marked,
+    "what a command uses is not followed": _what_a_command_uses_is_not_followed,
+    "a colour round the words is a change": _a_colour_round_the_words_is_a_change,
+    "a definition is compared as it is typed": _a_definition_is_compared_as_it_is_typed,
+    "a displayed formula is not compared": _a_displayed_formula_is_not_compared,
+    "two arguments are run together": _two_arguments_are_run_together,
+    "a command that prints nothing counts": _a_command_that_prints_nothing_counts,
+}
+
+
 BROKEN = {
+    **{case: (broken,
+              test_a_section_is_the_same_where_its_words_its_commands_and_its_formulas_are)
+       for case, broken in _COMMANDS_BROKEN.items()},
     **{case: (break_it,
               test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not)
        for case, break_it in (

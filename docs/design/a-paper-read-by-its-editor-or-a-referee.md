@@ -264,14 +264,25 @@ What a command prints is worked out where that is exact (`text.latex.defined`): 
 arguments in braces, and its body only text, other such commands, and the few of LaTeX's that print
 their argument or nothing. Any other is given as typed, and a difference in what is typed counts.
 A superscript is not exact, since the reader prints 10^3 as 103. Where a command is defined more
-than once, the order counts: the last one is in force.
+than once, the order counts: the last one is in force, and the order is the one LaTeX reads in, a
+file where its `\input` stands and a package where it is loaded.
+
+What a command prints is compared whole. The text round it is not: a quotation is compared without
+its `*`, which Markdown types for emphasis, so the stars of two levels of significance, `\sig` for
+`*` and `\sigg` for `**`, were the same.
 
 An ordinary revision is no change. A colour, a highlight or a line under the new words prints its
 argument and no more, so it counts nowhere: a paper sent with its new words in red would otherwise
 have no section left that is the same. A line through words takes them back, and counts. A command
 with another name that prints the same is the same, and so is one that is not read exactly and is
 defined alike, unless it uses one that changed. In a displayed formula the spaces that print nothing
-are passed over, and so are the colours; a bold or an underlined letter is another symbol.
+are passed over, and so are the colours; a bold or an underlined letter is another symbol. So a
+command stands in a formula for its body with its fonts (`Commands.symbols`), and in a sentence for
+its words: made bold, it is told where a formula uses it and nowhere else.
+
+A formula is said to stand in another place where the words before it are others. What the commands
+before it print counts too, but only where they are the same in both versions: one that changed is
+said once, and moves no formula.
 
 A command counts only where the reader would print it (`Reading.commands`), so that one that sizes a
 picture changes no section. One in the unit of siunitx's `\SI` counts though the reader leaves the

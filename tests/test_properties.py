@@ -41813,6 +41813,7 @@ from generated import latex_two_versions  # noqa: E402
 from manuscript_guard.comparing import commands as own_commands  # noqa: E402
 from manuscript_guard.comparing import differences as versions_apart  # noqa: E402
 from manuscript_guard.comparing import versions as versions_read  # noqa: E402
+from manuscript_guard.text.latex import defined as latex_defined  # noqa: E402
 
 
 @holds(25, latex_two_versions())
@@ -41821,7 +41822,8 @@ def test_a_section_is_the_same_where_its_words_its_commands_and_its_formulas_are
 ) -> None:
     """Of two versions of a LaTeX paper, a section whose words are the same is said to be the same
     where each command of the authors' own in it prints the same too, whatever its name, and each
-    displayed formula prints as it did, and nowhere else; a command that prints otherwise, and is
+    displayed formula prints as it did, and nowhere else, and no formula is said to have moved
+    where a command before it changed; a command that prints otherwise, and is
     used in both, is a fact of its own, or the one it uses is. Each version names the commands
     whose words its text leaves out, a version set beside itself differs nowhere, what is marked
     is the text that is compared, and two arguments side by side are two words, in that text and
@@ -41843,6 +41845,8 @@ def test_a_section_is_the_same_where_its_words_its_commands_and_its_formulas_are
                 if "before the first heading" not in one.message}  # fmt: skip
 
     assert codes(old, new) == expected["codes"], files
+    assert not any("displayed formulas" in one.message and one.code == "section-command"
+                   for one in versions_apart.sections(old, new)), files  # fmt: skip
     facts = {re.match(r"\\(\w+)", one.message)[1] for one in versions_apart.commands(old, new)}
     assert facts == expected["changed"], files
     for version, left_out in zip((old, new), expected["left_out"], strict=True):
@@ -41864,7 +41868,8 @@ def _a_command_s_definition_is_not_compared(patch: pytest.MonkeyPatch) -> None:
 
 def _a_command_is_not_marked(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(own_commands.Both, "printed",
-                  lambda self, text, commands, apart=(): own_commands.unmarked(text))  # fmt: skip
+                  lambda self, text, commands, apart=(), *, stars=False: own_commands.unmarked(
+                      text))  # fmt: skip
 
 
 def _what_a_command_uses_is_not_followed(patch: pytest.MonkeyPatch) -> None:
@@ -41880,7 +41885,7 @@ def _a_definition_is_compared_as_it_is_typed(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_displayed_formula_is_not_compared(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(own_commands.Both, "_formulas", lambda self, text, commands, changed: [])
+    patch.setattr(own_commands.Both, "_formulas", lambda self, text, commands, changed, same: [])
 
 
 def _a_space_in_a_formula_counts(patch: pytest.MonkeyPatch) -> None:
@@ -41898,6 +41903,31 @@ def _another_name_is_another_command(patch: pytest.MonkeyPatch) -> None:
 def _a_definition_that_comes_back_is_not_told(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(own_commands.Commands, "typed", lambda self, name: tuple(dict.fromkeys(
         one.typed for one in self.definitions.get(name, ()))))  # fmt: skip
+
+
+def _a_command_s_stars_are_taken_out(patch: pytest.MonkeyPatch) -> None:
+    whole = own_commands.Both.printed
+    patch.setattr(own_commands.Both, "printed", lambda self, text, commands, apart=(), *,
+                  stars=False: whole(self, text, commands, apart).replace("*", ""))  # fmt: skip
+
+
+def _a_bold_letter_is_the_plain_one(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands.Commands, "symbols", lambda self, name: self.prints(name))
+
+
+def _a_command_made_bold_is_not_told_in_a_formula(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands, "used_in_formulas", lambda text: iter(()))
+
+
+def _a_formula_is_placed_by_the_commands_before_it(patch: pytest.MonkeyPatch) -> None:
+    placed = own_commands.Both._formulas
+    patch.setattr(own_commands.Both, "_formulas", lambda self, text, commands, changed, same:
+                  placed(self, text, commands, changed, True))  # fmt: skip
+
+
+def _a_file_is_read_after_the_one_that_inputs_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(latex_defined, "_as_read", lambda files: [
+        one for path, source in files for one in latex_defined._definitions(path, source)])
 
 
 def _a_unit_is_not_read(patch: pytest.MonkeyPatch) -> None:
@@ -41923,6 +41953,11 @@ _COMMANDS_BROKEN = {
     "a colour in a formula counts": _a_colour_in_a_formula_counts,
     "another name for a command is another command": _another_name_is_another_command,
     "a command's definition that comes back is not told": _a_definition_that_comes_back_is_not_told,
+    "the stars a command prints are taken out": _a_command_s_stars_are_taken_out,
+    "a bold letter in a formula is the plain one": _a_bold_letter_is_the_plain_one,
+    "a command made bold is not told in a formula": _a_command_made_bold_is_not_told_in_a_formula,
+    "a formula is placed by the commands before it": _a_formula_is_placed_by_the_commands_before_it,
+    "a file is read after the one that inputs it": _a_file_is_read_after_the_one_that_inputs_it,
     "a command in a unit is not read": _a_unit_is_not_read,
     "two arguments are run together": _two_arguments_are_run_together,
     "a command that prints nothing counts": _a_command_that_prints_nothing_counts,

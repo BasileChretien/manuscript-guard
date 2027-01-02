@@ -26,7 +26,7 @@ from manuscript_guard.comparing.versions import (
     read_for_a_model,
     read_version,
 )
-from manuscript_guard.text.latex.defined import Commands
+from manuscript_guard.text.latex.defined import Commands, Definition
 
 
 def tex(text: str) -> str:
@@ -584,6 +584,19 @@ def test_a_command_in_a_unit_counts(body: str, tmp_path: Path) -> None:
     assert tex("!dose") in read_for_a_model(tmp_path / "v1" / "main.tex").text
 
 
+def test_a_unit_that_is_typed_is_not_seen(tmp_path: Path) -> None:
+    """Known gaps: the reader leaves every unit out."""
+    found = [("!usepackage{siunitx}", f"They took !SI{{5}}{{{unit}}} each.")
+             for unit in ("mg", "ug")]  # fmt: skip
+    assert of_the_results(tmp_path, *found) == ("section-same", [])
+
+
+def test_a_formula_typed_another_way_is_another(tmp_path: Path) -> None:
+    """Known gaps: two ways of typing one symbol."""
+    found = [("", f"So.\n![{one} = 1!]\nIt ends.") for one in ("{!bf x}", "!mathbf{x}")]
+    assert of_the_results(tmp_path, *found) == ("section-formula", [])
+
+
 def test_an_option_of_a_unit_s_command_is_none_of_its_words(tmp_path: Path) -> None:
     old, new = [("!usepackage{siunitx}!newcommand{!how}{" + one + "}",
                  "They took !SI[per-mode=!how]{5}{mg}.") for one in ("symbol", "fraction")]
@@ -634,6 +647,8 @@ def test_words_struck_out_are_not_read_as_words_that_stand(tmp_path: Path) -> No
     ("!frac{!textcolor{red}{1}}{2}", "!frac{1}{3}", "section-formula"),
     ("a !! b", "a!!b", "section-same"),
     ("a! b", "ab", "section-formula"),
+    ("!alpha{}x", "!alpha x", "section-same"),
+    ("T{}^a_b", "T^a_b", "section-formula"),
 ], ids=ascii)  # fmt: skip
 def test_what_prints_nothing_in_a_formula_is_no_change(
     old: str, new: str, code: str, tmp_path: Path
@@ -671,6 +686,156 @@ def test_a_command_moved_past_a_formula_is_told(tmp_path: Path) -> None:
     old, new = ((define, f"So, {one} it is.") for one in
                 (f"!total{{}}{formula}", f"{formula}!total{{}}"))  # fmt: skip
     assert of_the_results(tmp_path, old, new) == ("section-formula", [])
+
+
+STARS = "!newcommand{!sig}{ONE}!newcommand{!sigg}{TWO}"
+
+
+@pytest.mark.parametrize(("one", "two"), [
+    ("*", "**"), ("!textsuperscript{*}", "!textsuperscript{**}"), ("$^{*}$", "$^{**}$"),
+    ("*", "!dag"), ("`a'", "'a'"),
+])  # fmt: skip
+def test_the_stars_of_two_commands_are_told_apart(one: str, two: str, tmp_path: Path) -> None:
+    """A text is compared without its `*`, which are Markdown's in most of what is read. What a
+    command prints is not: a regression table gives its significance so."""
+    defined = STARS.replace("ONE", one).replace("TWO", two)
+    body = ("The HR was 1.42SIG here.\n!begin{table}!caption{Of adultsSIG}!label{tab:a}\n"
+            "!begin{tabular}{ll}Arm & HR!! One & 1.42SIG!! Two & 9!!!end{tabular}!end{table}")
+    old, new = both(tmp_path, *((defined, body.replace("SIG", name))
+                                for name in ("!sig{}", "!sigg{}")))  # fmt: skip
+    section = differences.sections(old, new)[0]
+    assert section.code == "section-command"
+    assert section.message.endswith(tex("!sig in v1, !sigg in v2"))
+    table = "\n".join(said(differences.tables(old, new)))
+    assert tex("'1.42 !sig' in v1, '1.42 !sigg' in v2") in table
+
+
+def test_a_star_that_is_typed_in_place_of_its_command_is_no_change(tmp_path: Path) -> None:
+    defined = STARS.replace("ONE", "*").replace("TWO", "**")
+    found = [(defined, f"The HR was 1.42{one} here, of !total{{}} (1.10{one}).\n![ r = 1 !]\nSo.")
+             for one in ("**", "!sigg{}", "!sigg", "*")]
+    found = [(f"!newcommand{{!total}}{{412}}{preamble}", body) for preamble, body in found]
+    for at, (old, new, code) in enumerate([
+        (found[0], found[1], "section-same"), (found[1], found[0], "section-same"),
+        (found[3], found[1], "section-command"),
+        # No command's: what is typed is compared without its stars, as in any other text.
+        (found[3], found[0], "section-same"),
+    ]):  # fmt: skip
+        assert of_the_results(tmp_path / str(at), old, new)[0] == code
+
+
+BOLD = ("{!bf x}", "!textbf{x}", "!mathbf{x}", "{!boldmath x}", "!textit{x}", "!b{x}")
+
+
+@pytest.mark.parametrize(("typed", "prints"), [
+    ("!ss", "\N{LATIN SMALL LETTER SHARP S}"), ("{!o}", "\N{LATIN SMALL LETTER O WITH STROKE}"),
+    ("S{!o}rby", "S\N{LATIN SMALL LETTER O WITH STROKE}rby"),
+    ("!textbf{!AE}", "\N{LATIN CAPITAL LETTER AE}"),
+    ("!'e", "\N{LATIN SMALL LETTER E WITH ACUTE}"), ("hy!-phen", "hyphen"), ("!`{}", None),
+    ("!'", None), ("!c{#1}", None),
+])  # fmt: skip
+def test_a_letter_typed_as_a_command_is_what_one_prints(typed: str, prints: str | None) -> None:
+    """Alone or in braces too, where the reader of a text leaves it out."""
+    name = "total"
+    made = Definition(name, "", tex(typed), 0, Path("main.tex"), 1, 0)
+    assert Commands({name: (made,)}).prints(name) == prints
+
+
+
+@pytest.mark.parametrize("bold", BOLD)
+@pytest.mark.parametrize("formula", ["![ VEC = 1 !]", "!begin{equation}y = VEC^2!end{equation}"])
+def test_a_command_for_a_bold_letter_is_another_symbol_in_a_formula(
+    bold: str, formula: str, tmp_path: Path
+) -> None:
+    defined = "!newcommand{!b}[1]{{!bf #1}}!newcommand{!vx}{" + bold + "}"
+    bodies = [f"So,\n{formula.replace('VEC', one)}\nas said." for one in ("!vx", "x")]
+    old, new = [(defined, body) for body in bodies]
+    assert of_the_results(tmp_path, old, new) == ("section-formula", [])
+    assert of_the_results(tmp_path, new, old) == ("section-formula", [])
+    # Another name for it, and the letter typed as the command gives it, are no change.
+    other = defined + "!newcommand{!vy}{" + bold + "}", bodies[0].replace("!vx", "!vy")
+    assert of_the_results(tmp_path, old, other) == ("section-same", [])
+    if "!b{" not in bold:
+        assert of_the_results(tmp_path, old, (defined, bodies[0].replace("!vx", bold))) == (
+            "section-same", [])  # fmt: skip
+
+
+@pytest.mark.parametrize("formula", ["\n![ !vx = 1 !]\n", "$!vx = 1$"], ids=["displayed", "inline"])
+@pytest.mark.parametrize(("old", "new", "facts"), [
+    ("!newcommand{!vx}{{!bf x}}", "!newcommand{!vx}{x}",
+     ["!vx is defined as '{!bf x}' in v1 and as 'x' in v2"]),
+    ("!newcommand{!b}{!bf}!newcommand{!vx}{{!b x}}", "!newcommand{!b}{!it}!newcommand{!vx}{{!b x}}",
+     ["!b, which !vx uses, is defined as '!bf' in v1 and as '!it' in v2"]),
+    ("!newcommand{!vx}{x}", "!newcommand{!vx}{x!xspace}", []),
+    ("!newcommand{!vx}{x}", "!newcommand{!vx}{!textcolor{red}{x}}", []),
+    ("!newcommand{!vx}{!textbf{x}}", "!def!vx{!textbf{x}}% bold", []),
+])  # fmt: skip
+def test_a_command_made_bold_is_told_where_a_formula_uses_it(
+    old: str, new: str, facts: list[str], formula: str, tmp_path: Path
+) -> None:
+    code = "section-command" if facts else "section-same"
+    found = [(one + "\n", f"So, {formula} as said.") for one in (old, new)]
+    assert of_the_results(tmp_path, *found) == (code, [tex(one) for one in facts])
+
+
+def test_a_command_made_bold_is_no_change_in_a_sentence(tmp_path: Path) -> None:
+    old, new = [(f"!newcommand{{!total}}{{{one}}}", f"{COUNTED}\n![ r = 1.42 !]")
+                for one in ("412", "!textbf{412}")]  # fmt: skip
+    assert of_the_results(tmp_path, old, new) == ("section-same", [])
+
+
+@pytest.mark.parametrize(("old", "new", "moved"), [
+    ("We counted !total{} adults.FORMULA", "We counted !all{} adults.FORMULA", False),
+    ("We counted !total{} adults.FORMULA", "We counted adults.FORMULA", False),
+    ("We counted adults !total{} here.FORMULA", "We !total{} counted adults here.FORMULA", False),
+    ("We counted !total{} adults.FORMULA", "We countedFORMULA!all{} adults.", True),
+])  # fmt: skip
+def test_a_formula_stands_elsewhere_only_where_it_moved(
+    old: str, new: str, moved: bool, tmp_path: Path
+) -> None:
+    formula = "\n![ r = 1.42 !]\n"
+    defined = "!newcommand{!total}{412}!newcommand{!all}{421}"
+    was, now = both(tmp_path, *((defined, one.replace("FORMULA", formula)) for one in (old, new)))
+    section = differences.sections(was, now)[0]
+    assert section.code == "section-command"
+    assert ("the displayed formulas in it stand in other places" in section.message) == moved
+
+
+def in_files(folder: Path, **files: str) -> Path:
+    """A paper of several files, its main file's preamble and body in `main`."""
+    others = {name: text for name, text in files.items() if name != "main"}
+    return paper(folder, files["main"], COUNTED, **others)
+
+
+SETS = "!newcommand{!total}{412}", "!renewcommand{!total}{421}"
+IN_ONE = {"main": "".join(SETS)}
+
+
+@pytest.mark.parametrize("files", [
+    {"main": "!input{macros}" + SETS[1], "macros_tex": SETS[0]},
+    {"main": SETS[0] + "!input{macros}", "macros_tex": SETS[1]},
+    {"main": "!usepackage{macros}" + SETS[1], "macros_sty": SETS[0]},
+    {"main": "!input{one}!input{two}", "one_tex": SETS[0], "two_tex": SETS[1]},
+    {"main": "!input{one}" + SETS[1], "one_tex": "!input{two}", "two_tex": SETS[0]},
+    {"main": "!input{one}", "one_tex": "!input{two}" + SETS[1], "two_tex": SETS[0]},
+    {"main": "".join(SETS) + "!providecommand{!total}{412}"},
+], ids=lambda files: " ".join(files) + f" {len(files['main'])}")  # fmt: skip
+def test_the_last_definition_is_the_last_that_latex_reads(files: dict, tmp_path: Path) -> None:
+    """Moved to a file of its own, a definition is read where its `!input` stands."""
+    def compared(folder: str, old: dict, new: dict) -> list[str]:
+        was, now = (read_version(in_files(tmp_path / folder / name, **each))
+                    for name, each in (("v1", old), ("v2", new)))  # fmt: skip
+        return said(differences.commands(was, now))
+
+    if "providecommand" in files["main"]:  # a third definition, which LaTeX passes over
+        files = {"main": files["main"]}
+        other = {"main": "!providecommand{!total}{412}!renewcommand{!total}{421}"}
+        assert compared("provided", files, other) == []
+    else:
+        assert compared("same", IN_ONE, files) == compared("back", files, IN_ONE) == []
+    turned = {"main": "!newcommand{!total}{421}!renewcommand{!total}{412}"}
+    assert compared("turned", files, turned) == [tex(
+        "!total is defined more than once, the last time as '421' in v1 and as '412' in v2")]
 
 
 def test_another_name_hides_no_command_that_changed(tmp_path: Path) -> None:

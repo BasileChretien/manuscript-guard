@@ -18,6 +18,7 @@ not looked for, nor an environment's.
 
 from __future__ import annotations
 
+import posixpath
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -34,27 +35,35 @@ from manuscript_guard.text.latex.structure import (
     _closing,
     _next_brace,
 )
-from manuscript_guard.text.latex.words import _LETTERS, _MARKS
+from manuscript_guard.text.latex.words import _FOLDING, _LETTERS, _MARKS, folded, letters
 
-#: LaTeX's commands that print what their last argument in braces holds, and nothing else, those
-#: that mark the words of a revision among them. Not a superscript: 10^3 is not 103. Nor a line
-#: through words, which takes them back.
-_PRINTS_IT = frozenset({
+#: LaTeX's commands that set what their argument holds in a font of its own, or in a box, and
+#: those that change the font of what follows. Words in it are the same words. A letter of a
+#: formula is another symbol: a bold x is a vector.
+_SETS_IT = frozenset({
     "emph", "textbf", "textit", "textsc", "textsf", "textrm", "textup", "textmd", "textsl",
-    "textnormal", "underline", "mbox", "fbox", "text", "textcolor", "colorbox", "hl", "ul",
-    "uline", "uuline", "uwave", "dashuline", "dotuline",
+    "textnormal", "underline", "mbox", "fbox", "text",
 })  # fmt: skip
+_SETS_WHAT_FOLLOWS = frozenset({
+    "bf", "it", "sc", "rm", "sf", "tt", "sl", "em", "bfseries", "itshape", "scshape", "rmfamily",
+    "sffamily", "ttfamily", "slshape", "upshape", "mdseries", "normalfont", "boldmath",
+    "unboldmath",
+})  # fmt: skip
+#: Those that print what their last argument in braces holds, and nothing else, those that mark
+#: the words of a revision among them. Not a superscript: 10^3 is not 103. Nor a line through
+#: words, which takes them back.
+_PRINTS_IT = _SETS_IT | {
+    "textcolor", "colorbox", "hl", "ul", "uline", "uuline", "uwave", "dashuline", "dotuline",
+}  # fmt: skip
 #: Those that leave a formula's symbols as they are. A bold letter is another, and so is an
 #: underlined one.
 _COLOURS = frozenset({"textcolor", "color", "uline", "uwave", "protect", "leavevmode"})
 #: Those that print nothing: a font, a size, a colour, and what joins or parts lines.
-_PRINTS_NOTHING = frozenset({
+_PRINTS_NOTHING = _SETS_WHAT_FOLLOWS | {
     "color", "xspace", "protect", "relax", "leavevmode", "ignorespaces", "unskip", "noindent",
-    "bf", "it", "sc", "rm", "sf", "tt", "sl", "em", "bfseries", "itshape", "scshape", "rmfamily",
-    "sffamily", "ttfamily", "slshape", "upshape", "mdseries", "normalfont", "selectfont", "tiny",
-    "scriptsize", "footnotesize", "small", "normalsize", "large", "Large", "LARGE", "huge",
-    "Huge", "centering", "nolinebreak", "allowbreak", "boldmath", "unboldmath",
-})  # fmt: skip
+    "selectfont", "tiny", "scriptsize", "footnotesize", "small", "normalsize", "large", "Large",
+    "LARGE", "huge", "Huge", "centering", "nolinebreak", "allowbreak",
+}  # fmt: skip
 #: An accent, and a letter typed as a command, which the reader prints (`words.accented`).
 ACCENTS = frozenset(name for name in (*_MARKS, *_LETTERS) if name.isalpha())
 _READ = _PRINTS_IT | _PRINTS_NOTHING | ACCENTS | SPACES | set(SYMBOLS)
@@ -83,7 +92,8 @@ _STEPS, _LONG = 60, 20_000
 class Definition:
     """One definition, as it stands in a file: the command, what stands between its name and its
     body, its body, without remarks, how many arguments in braces it takes, None where it takes
-    any other, and its place: its line, and its first character, which says which came last."""
+    any other, and its place: its line, and its first character; and whether it defines only what
+    nothing has defined before it, a `\\providecommand`."""
 
     name: str
     head: str
@@ -92,6 +102,7 @@ class Definition:
     path: Path
     line: int
     at: int
+    provides: bool = False
 
     @property
     def typed(self) -> str:
@@ -102,23 +113,45 @@ class Definition:
 
 
 def defined(files: Sequence[tuple[Path, Source]]) -> Commands:
-    """The commands the files define, in the order they stand."""
+    """The commands the files define, in the order LaTeX reads them, the entry file the first."""
     found: dict[str, list[Definition]] = {}
-    for path, source in files:
-        for one in sorted(_definitions(path, source), key=lambda one: one.at):
-            found.setdefault(one.name, []).append(one)
+    for one in _as_read(files):
+        each = found.setdefault(one.name, [])
+        # One that only provides is passed over after another, and so never the one in force.
+        each.insert(0 if one.provides else len(each), one)
     return Commands({name: tuple(each) for name, each in found.items()})
+
+
+def _as_read(files: Sequence[tuple[Path, Source]]) -> Iterator[Definition]:
+    """Each definition where LaTeX comes to it: a file that another inputs, and a package of the
+    author's that it loads, is read where its name stands, and not after the whole of the other."""
+    left = {source.path: (path, source) for path, source in files}
+    beside = posixpath.dirname(files[0][1].path) if files else ""
+
+    def read_in(name: str) -> Iterator[Definition]:
+        path, source = left.pop(name)
+        loads = [(at, posixpath.join(beside, f"{package}.sty"))
+                 for at, package in source.reading.packages]  # fmt: skip
+        found = [(one.at, one) for one in _definitions(path, source)]
+        for _at, one in sorted([*found, *loads, *source.targets], key=lambda each: each[0]):
+            if isinstance(one, Definition):
+                yield one
+            elif one in left:
+                yield from read_in(one)
+
+    while left:  # the entry file first, and then any that nothing here says the place of
+        yield from read_in(next(iter(left)))
 
 
 def _definitions(path: Path, source: Source) -> Iterator[Definition]:
     text = _unread(source)
 
     def made(name: str, head: tuple[int, int], opened: int, end: int, takes: int | None,
-             at: int) -> Definition:  # fmt: skip
+             at: int, provides: bool = False) -> Definition:  # fmt: skip
         body = source.text[opened + 1 : end - 1] if text[opened : opened + 1] == "{" else (
             source.text[opened:end])  # fmt: skip
         return Definition(name, _one_line(source.text[head[0] : head[1]]), _one_line(body), takes,
-                          path, source.text.count("\n", 0, at) + 1, at)  # fmt: skip
+                          path, source.text.count("\n", 0, at) + 1, at, provides)  # fmt: skip
 
     for found in _LETS.finditer(text):
         yield made(found[1], (0, 0), found.start(2), found.end(), None, found.start())
@@ -138,7 +171,8 @@ def _definitions(path: Path, source: Source) -> Iterator[Definition]:
         takes, opened = _form(text, found, after) if name not in ("", "csname") else (None, -1)
         if opened >= 0:
             at = _closing(text, opened)
-            yield made(name, (after, opened), opened, at, takes, found.start())
+            yield made(name, (after, opened), opened, at, takes, found.start(),
+                       found[0].lower().startswith("\\provide"))  # fmt: skip
 
 
 def _named(text: str, at: int) -> tuple[str, int]:
@@ -211,6 +245,7 @@ class Commands:
     def __init__(self, definitions: dict[str, tuple[Definition, ...]] | None = None) -> None:
         self.definitions = definitions or {}
         self._printed: dict[str, str | None] = {}
+        self._whole: dict[str, str | None] = {}
 
     def __contains__(self, name: str) -> bool:
         return name in self.definitions
@@ -225,6 +260,18 @@ class Commands:
         """What the command prints, each argument as `#1`; None where that is not known exactly."""
         held = self._held(name)
         return None if held is None else _shown(held)
+
+    def symbols(self, name: str) -> str | None:
+        """What the command gives in a formula, each argument as `#1`: what it prints, or, where it
+        sets a letter in another font or what it prints is not known, its body with each command of
+        the paper's own in it replaced by its own. None where one of those is not known exactly."""
+        whole, prints = self._replaced(name), self.prints(name)
+        if whole is None:
+            return None
+        sets = _SETS_IT | _SETS_WHAT_FOLLOWS
+        if prints is not None and sets.isdisjoint(_CONTROL_WORD.findall(whole)):
+            return prints
+        return _shown(whole)
 
     def typed(self, name: str) -> tuple[str, ...]:
         """Each definition of the command as it is typed, past its name, in order. One that comes
@@ -274,15 +321,17 @@ class Commands:
         return self._printed[name]
 
     def _worked_out(self, name: str) -> str | None:
-        found = {(one.takes, one.body) for one in self.definitions.get(name, ())}
-        if len(found) != 1:
-            return None
-        ((takes, _body),) = found
-        if takes is None:
-            return None
-        whole = self.expanded("\\" + name + "".join(f"{{{_holder(at + 1)}}}"
-                                                    for at in range(takes)))  # fmt: skip
+        whole = self._replaced(name)
         return None if whole is None else _read_out(whole)
+
+    def _replaced(self, name: str) -> str | None:
+        """The body of a command with no other of the paper's own in it, its arguments held."""
+        if name not in self._whole:
+            found = {(one.takes, one.body) for one in self.definitions.get(name, ())}
+            takes = next(iter(found))[0] if len(found) == 1 else None
+            self._whole[name] = None if takes is None else self.expanded(
+                "\\" + name + "".join(f"{{{_holder(at + 1)}}}" for at in range(takes)))
+        return self._whole[name]
 
     def expanded(self, text: str) -> str | None:
         """`text` with each command of the paper's own replaced by its body, as TeX does, until
@@ -345,12 +394,18 @@ def _read_out(text: str) -> str | None:
     if (reading.refusals or reading.skipped or reading.inputs or reading.cited
             or any(display for _start, _end, display in reading.maths)):  # fmt: skip
         return None
+    accents = {found.start(): folded(found) for found in _FOLDING.finditer(text)}
     for used in _CONTROL.finditer(text):
         if any(start <= used.start() < end - 1 for start, end, _display in reading.maths):
             continue  # inline maths is given as it is typed
         name = used[0][1:]
-        if name not in _READ and name not in _SIGNS:
+        if name not in _READ and name not in _SIGNS or (
+                name in _MARKS and accents.get(used.start()) is None):  # one over no letter
             return None
+    # A letter typed as a command is written as it prints: a text's reader takes it for one beside
+    # another letter alone.
+    if (spelt := letters(text)) != text:
+        text, reading = spelt, read(spelt, body=True)
     return " ".join(printed([Source("", text, reading)], quoting=True).text.split())
 
 

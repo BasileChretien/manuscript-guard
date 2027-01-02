@@ -12083,9 +12083,12 @@ Open, recorded as each change landed:
     is reworded* (review of #1355), in `review --json`: its copy does, and the record does not
     keep that there were two.
     Pinned by `tests/test_comments_told.py::test_a_paragraph_the_paper_has_twice_is_not_placed_on_its_copy_once_reworded`.
-  - *Where the words commented on are among those reworded, the copy's line is named* too, as
-    that of a paragraph that moved there.
-    Pinned by `tests/test_comments_told.py::test_a_paragraph_reworded_where_it_was_commented_on_is_taken_for_its_copy`.
+  - *Where most of its words are others now, the copy's line is named* too, as that of a
+    paragraph that moved there.
+    Pinned by `tests/test_comments_told.py::test_a_paragraph_written_anew_where_it_was_commented_on_is_taken_for_its_copy`.
+  - *A comment on a table that is put in by its name is placed on a line of prose that holds a `|`*,
+    as `$|x|$` does, where that line alone has the words: a typed row is known by that mark.
+    Accepted.
   - *A comment on a caption is placed where the prose has its words once*, even inside another
     word (review of #1355). A caption is often typed in the text, so its words are looked for.
     Pinned by `tests/test_comments_told.py::test_the_words_of_a_caption_are_placed_where_the_prose_has_them`.

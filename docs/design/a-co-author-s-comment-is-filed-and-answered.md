@@ -51,10 +51,12 @@ stand twice, a heading "Results" beside an abstract's "Results.", are not guesse
 (round 1 of #511, where the first of them was named): the words are quoted, 'on a heading,
 at the words "Results"', and the identifier is never shown. The identifier does not choose
 between two such paragraphs: it is a position, and names the first once enough is written above
-it. Nor is a paragraph that was reworded beside its copy told from one that moved there, where
-the one the identifier names still holds the commented words (review of #1355). Nor is text
-with no paragraph in the source placed by its words, the title above all, and a table's cells,
-which are put in by the table's name: the words are quoted.
+it. Nor is a paragraph that was reworded beside its copy told from one that moved there: the one
+the identifier names is taken for a rewording where most of its words are the copy's, in the same
+order, and not for the few that were commented on, which its neighbour can hold (review of #1355).
+Nor is text with no paragraph in the source placed by its words, the title above all: the words
+are quoted. A table's are looked for in the rows typed in the text, and not in the prose, since
+one of the analysis is put in by its name.
 
 **A comment is known again by the id Word keeps through a save.** Word renumbers `w:id`
 each time it saves: in Word 16 on 2026-10-20, a comment added above four others moved each

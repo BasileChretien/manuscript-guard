@@ -169,27 +169,29 @@ def test_a_paragraph_the_supplement_repeats_is_changed_once_the_paper_s_is(
     assert (one["paragraph"], one["at"]) == ("changed", None)
 
 
+@pytest.mark.parametrize("its_own_words", [False, True], ids=["beside them", "the words"])
 def test_a_paragraph_the_paper_has_twice_is_not_placed_on_its_copy_once_reworded(
-    project: Path, capsys
+    project: Path, capsys, its_own_words: bool
 ) -> None:
     """The copy's line was named (review of #1355). Nothing tells a paragraph reworded beside its
-    copy from one that moved there, where both hold the words that were commented on. That the
-    paragraph is as it was filed is still said of it, a known gap."""
+    copy from one that moved there. That the paragraph is as it was filed is still said of it, a
+    known gap."""
     source = _on_the_methods(project)
-    _typed(project, "main.md", lambda text: text.replace(source, f"In short. {source}")
+    now = source.replace("a synthetic spontaneous reporting", "an invented reporting")
+    assert now != source
+    now = now if its_own_words else f"In short. {source}"
+    _typed(project, "main.md", lambda text: text.replace(source, now)
            + f"\n\n# Again\n\n{source}\n")  # fmt: skip
     (one,) = said(project, capsys)["comments"][0]["raised"]
     assert (one["paragraph"], one["at"]) == ("as-filed", None)
 
 
-def test_a_paragraph_reworded_where_it_was_commented_on_is_taken_for_its_copy(
+def test_a_paragraph_written_anew_where_it_was_commented_on_is_taken_for_its_copy(
     project: Path, capsys
 ) -> None:
-    """A known gap: its own words gone, it reads as one that moved to where its copy is."""
+    """A known gap: most of its words gone, it reads as one that moved to where its copy is."""
     source = _on_the_methods(project)
-    now = source.replace("a synthetic spontaneous reporting", "an invented reporting")
-    assert now != source
-    _typed(project, "main.md", lambda text: text.replace(source, now)
+    _typed(project, "main.md", lambda text: text.replace(source, "We made every report up.")
            + f"\n\n# Again\n\n{source}\n")  # fmt: skip
     (one,) = said(project, capsys)["comments"][0]["raised"]
     assert one["at"]["line"] == line_of(project, "# Again") + 2
@@ -214,6 +216,52 @@ def test_of_two_paragraphs_that_read_the_same_neither_is_named(
     assert (one["paragraph"], one["at"]) == ("as-filed", None)
     (finding,) = one["findings"]
     assert 'on a paragraph, at the words "a synthetic spontaneous reporting"' in finding["message"]
+
+
+def test_of_two_paragraphs_with_marks_in_the_words_a_third_is_not_named(
+    project: Path, capsys
+) -> None:
+    """Theirs are `the *patients*`, so the words as Word shows them are found in the third alone."""
+    source = "We followed the *patients* for a year."
+    _typed(project, "main.md", lambda text: f"{text}\n\n{source}\n\nAgain.\n\n{source}\n\n"
+           "All the patients were counted.\n")  # fmt: skip
+    held = tagged_paragraphs(load_project(project)[0])
+    where = next(name for name, found in held.items() if found[1] == source)
+    _file(project, Thread(key="durable:01", author="Ann Coauthor", date="2026-10-19", text="Why?",
+                          block="paragraph", anchored="the patients", where=where,
+                          paragraph_sha256=_digest(source)))  # fmt: skip
+    (one,) = said(project, capsys)["comments"][0]["raised"]
+    assert one["at"] is None
+
+
+@pytest.mark.parametrize("marked", [False, True], ids=["plain", "marked up"])
+def test_a_neighbour_that_has_the_words_too_is_not_taken_for_the_paragraph(
+    project: Path, capsys, marked: bool
+) -> None:
+    """One paragraph written above, and the identifier names the one before. It is no copy."""
+    before = "We counted the patients."
+    words = "*patients*" if marked else "patients"
+    source = f"We followed the {words} for a year."
+    _typed(project, "main.md", lambda text: f"{text}\n\n{before}\n\n{source}\n")
+    held = tagged_paragraphs(load_project(project)[0])
+    (where,) = [name for name, found in held.items() if found[1] == source]
+    _file(project, Thread(key="durable:01", author="Ann Coauthor", date="2026-10-19", text="Why?",
+                          block="paragraph", anchored="the patients", where=where,
+                          paragraph_sha256=_digest(source)))  # fmt: skip
+    _typed(project, "main.md", lambda text: text.replace(before, f"One more.\n\n{before}"))
+    assert tagged_paragraphs(load_project(project)[0])[where][1] == before
+    (one,) = said(project, capsys)["comments"][0]["raised"]
+    assert one["at"]["line"] == line_of(project, source)
+
+
+def test_a_comment_on_a_table_typed_in_the_text_has_its_row(project: Path, capsys) -> None:
+    """`init --from` brings the tables of a Word paper in so."""
+    row = "| Recruitment setting | Hospital |"
+    _typed(project, "main.md", lambda text: f"{text}\n\n| Item | Value |\n|---|---|\n{row}\n")
+    _file(project, Thread(key="durable:01", author="Ann Coauthor", date="2026-10-19", text="Which?",
+                          block="table", anchored="Recruitment setting"))  # fmt: skip
+    (one,) = said(project, capsys)["comments"][0]["raised"]
+    assert one["at"] == {"file": "manuscript/main.md", "line": line_of(project, row)}
 
 
 def test_the_words_of_a_table_are_not_looked_for_in_the_prose(project: Path, capsys) -> None:

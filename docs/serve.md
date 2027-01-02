@@ -922,8 +922,9 @@ not have, so a front end asks the person itself:
    Nothing is deleted. Show the person every one of `files`, what they put there themselves too, with
    `bytes`, and say that it is for good. Say what is not reached: the file that was copied in, a copy
    made elsewhere, a cloud drive's own history, a backup, and where `repository` is not null, that
-   repository's commits. Where `readings` is not empty, a model read the paper, and Ollama can keep
-   what it read: on some Macs, on the disk for a day after its last use.
+   repository's commits. Say of every folder that if a model on this computer was given the paper,
+   Ollama can keep what it read: on some Macs, on the disk for a day after its last use. An empty
+   `readings` does not rule that out: a reading that was stopped or failed leaves no file.
 2. On their yes, run it with
    `{"verb": "delete", "folder": "<folder>", "agreed": "<fingerprint>", "json": true}`.
 
@@ -1444,6 +1445,10 @@ nothing.
 - Of each figure: its `files`, one to a format, of which a page shows one it can (a browser shows no
   PDF or TIFF as a picture); its `legend` and its alternative text (`alt`), with the values as they
   print; and `state`, which says whether somebody has read it as it is now.
+- `outside` is true of a picture that the paper takes from outside the project's folder. Its `file`
+  is then its name alone, and so are its other files, which lie beside it. **Show no file of that
+  name from the project: it is another picture.** Say that the picture is outside, and file no
+  reading of it, since nobody was shown it.
 - `reading` is what the record holds: who, when, their verdict, what they saw under each question,
   and what they raised, with the words of the paper the author answered with. Where `state` is
   `stale` it is of an earlier picture: show it as that, and ask for a new one.

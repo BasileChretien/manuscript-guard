@@ -213,9 +213,15 @@ _BEYOND = ("It is deleted for good, and not to the bin. What that does not reach
            "copied in, a copy made elsewhere, the history of a cloud drive, a backup.")  # fmt: skip
 
 
+_FOR_A_DAY = ("on some Macs, on the disk for a day after its last use (its MLX engine, unless "
+              "OLLAMA_KV_CACHE_DISK_SIZE is 0).")  # fmt: skip
+
 #: What Ollama may do with a text it was given, which no request can keep it from.
-OLLAMA_KEEPS = ("Ollama can keep what a model read: on some Macs, on the disk for a day after its "
-                "last use (its MLX engine, unless OLLAMA_KV_CACHE_DISK_SIZE is 0).")  # fmt: skip
+OLLAMA_KEEPS = f"Ollama can keep what a model read: {_FOR_A_DAY}"
+
+#: The same at a deletion, said of every folder: a reading that was stopped or failed leaves none.
+_KEPT_BY_OLLAMA = ("If a model on this computer was given the paper, Ollama can keep what it read: "
+                   f"{_FOR_A_DAY} Deleting the folder does not reach that.")  # fmt: skip
 
 
 def _readings(seen: Look) -> list[str]:
@@ -227,8 +233,7 @@ def _readings(seen: Look) -> list[str]:
 def _beyond(seen: Look) -> list[str]:
     """What else the deletion does not reach, for this folder."""
     held = [f"Nor does it reach the git repository {seen.repository}, where a commit may hold it."]
-    read = [f"A model on this computer read the paper. {OLLAMA_KEEPS}"]
-    return [*(held if seen.repository else ()), *(read if _readings(seen) else ())]
+    return [*(held if seen.repository else ()), _KEPT_BY_OLLAMA]
 
 
 def _many(seen: Look) -> str:

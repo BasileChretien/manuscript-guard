@@ -224,15 +224,20 @@ def _resolved(path: Path) -> Path | None:
         return None
 
 
-def _named(path: Path, root: Path) -> str:
-    """`path` from the project's root, as written through any link, `/` between folders; a
-    path written outside the project by its file name alone, which names none of the
-    author's folders."""
+def _from_root(path: Path, root: Path) -> str | None:
+    """`path` from the project's root, as written through any link, `/` between folders; None
+    for a path written outside the project."""
     try:
         named = Path(os.path.relpath(path, root)).as_posix()
     except ValueError:  # another drive
-        return path.name
-    return path.name if named == ".." or named.startswith("../") else named
+        return None
+    return None if named == ".." or named.startswith("../") else named
+
+
+def _named(path: Path, root: Path) -> str:
+    """`path` from the project's root; a path written outside the project by its file name
+    alone, which names none of the author's folders."""
+    return _from_root(path, root) or path.name
 
 
 def _inside(path: Path, real_root: Path) -> bool:

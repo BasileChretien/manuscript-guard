@@ -15,6 +15,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -706,6 +707,31 @@ def test_it_is_waited_for_as_long_as_the_person_says(
     code, told = _agreed(folder, capsys, "--minutes", "90")
     assert code == 1 and told["failed"]["why"] == "timeout" and waited == [90 * 60]
     assert "--minutes" in told["failed"]["said"]
+
+
+@pytest.mark.parametrize(("turns", "given", "ends"), [
+    ([TOO_LONG, GOOD], [90, 50], None),
+    ([TOO_LONG, TOO_LONG, TOO_LONG, GOOD], [90, 50, 10], "timeout"),
+])  # fmt: skip
+def test_the_minutes_are_for_all_it_is_asked(
+    turns: list, given: list[int], ends: str | None, folder: Path, runner: Runner,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """A text too long for the first window is asked again, and each time takes 40 minutes here."""
+    now, waited, transport = [0.0], [], here.default_transport
+
+    def slow(request, timeout):
+        waited.append(timeout / 60)
+        now[0] += 40 * 60
+        return transport(request, 30)
+
+    monkeypatch.setattr(here, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(here, "default_transport", slow)
+    runner.turns = turns
+    code, told = _agreed(folder, capsys, "--minutes", "90")
+    assert waited == given and len(runner.sent) == len(given)
+    assert (told["failed"] and told["failed"]["why"]) == ends and code == (1 if ends else 0)
+    assert bool(_kept(folder)) is (ends is None)
 
 
 # ------------------------------------------------------------------- what the model says is held

@@ -5,9 +5,9 @@ deletion or anything else `import` will not apply.
 
 `import` prints, under each thing it leaves, why and what to do. What it does not say:
 
-- A sign or dash glued in front of a number (`–3.84`, `<3.84`), or a digit added to it, is
-  refused as a changed number. A sign separated by a space, or a unit added after the number,
-  is not caught: read those in the diff.
+- A word beside a value is merged like any other, though it can change what the value says:
+  "3.84 days", "over 3.84". A sign (`– 3.84`, `<3.84`) or a unit's symbol (`3.84 mg`, `3.84%`)
+  is refused; a unit written as a word is not. Look for such words in the diff.
 - A paragraph deleted just before a heading or a caption is reported deleted, except where the
   new title or caption was also edited and shares most of its words with the paragraph: that
   merges into the paragraph's place. Look for it in the diff.

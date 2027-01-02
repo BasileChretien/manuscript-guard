@@ -14,8 +14,8 @@ number or a citation changed is refused, and the co-author's point is made at it
 the analysis or the ledger.
 
 **The round trip has never been through a real co-author round.** Earlier versions lost text
-while reporting success (step 4 lists what is now refused instead). Treat every `--apply` as
-something to check, not something that has been checked.
+while reporting success; `import` now leaves such an edit out and prints why. Treat every
+`--apply` as something to check, not something that has been checked.
 
 A LaTeX manuscript has no round trip yet: `import` refuses it. Send the co-author the PDF,
 or the `.tex` files, and make their edits in the source.
@@ -140,8 +140,9 @@ the `.md`, or taken back to the analysis if it touched a number.
 ## 4. What `import` refuses on its own, and what still needs you
 
 When the dry run names a move, a join, a split, a deletion or anything else it will not
-apply, read [references/refusals.md](references/refusals.md): what each refusal protects the
-source from, and what is left for you to do by hand.
+apply, it prints why under each, and what to do. Then read
+[references/refusals.md](references/refusals.md): what `import` does not say, and what is left
+for you to do by hand.
 
 ## 5. Apply, then read what was written
 

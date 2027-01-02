@@ -86,7 +86,9 @@ is G13's own reading and G2's of the replies, the same findings `check` gives, e
 point's state is worked out as at submission whether or not the round is held to it, so that a
 page does not turn a point red on the day of the resubmission for something that was wrong all
 along. A claim that cannot be checked, in a round with no copy, leaves its point answered, as
-it leaves the resubmission free.
+it leaves the resubmission free. A round whose note or copy cannot be read stops G13, and is
+one more round of the object, with what G13 says and no points: for one note typed wrong, a page
+had nothing to show of any round (2027-01-02).
 
 **A point is written one at a time, and the file stays the authors'** (2026-12-28). The round's
 file holds the letter, and authors write in it: remarks between the points, words wrapped as

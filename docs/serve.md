@@ -1167,7 +1167,7 @@ writes the letter first. The sentences go to standard error.
  "letter": {"file": "covering-letters/thorax.md", "exists": true, "begun": false,
             "journal": "thorax", "name": "Thorax", "round": null},
  "asks": [{"rule": "cover letter", "quote": "Include a covering letter ..."}],
- "error": null, "findings": []}
+ "error": null, "unread": null, "findings": []}
 ```
 
 - `letter`: the letter of the next submission, there or not, and `null` where `paper.yaml` names no
@@ -1177,6 +1177,9 @@ writes the letter first. The sentences go to standard error.
   `manual`. No check reads them: show them beside the text.
 - `findings`: what is found in the letter, as `check` finds it at submission whatever the paper's
   stage. A failure here stops the pack. `letter-gap` is a gap left to write, with its line.
+- `unread`: null, or why a letter that `begin` has just written was not looked at: a file of
+  results, say, that cannot be parsed. The letter is there, and `findings` says nothing of it.
+  Without `begin`, a project that cannot be read has no object, as of every command.
 - `error`: `none` where there is no letter yet, which is no fault: a journal may take none. With
   `begin`, `there` where one is written already, which is left as it is; `no-journal` and `no-file`
   where none can be begun.
@@ -1308,12 +1311,13 @@ error, with exit status 2.
   the journal received do not tell for sure: `why`, the words there that come `nearest`, `finding`
   for `sign`, and who `signed` it. `filled` is the quote with its values filled in. An author's word
   is kept for those words, so show them, and not `quote`, to whoever is asked for it.
-- `readable`: false where the note is not of the shape a round has. It then has no points, and
-  `findings` says why.
+- `readable`: false where the note is not of the shape a round has or cannot be parsed, or where
+  a claim needs the copy of what was sent and that copy is not UTF-8. It then has no points, and
+  `findings` says why. The other rounds are given as ever.
 - `sent.kept`: whether the round keeps a copy of the text as it was sent. Without one, no claim
   about the text can be checked. `sent.document` is the Word file the journal received, or null.
-- `digest`: of the note's bytes, taken before it was read. A note whose bytes cannot be read
-  ends the command with exit status 2 and no object.
+- `digest`: of the note's bytes, taken before it was read. A note whose bytes the system does not
+  give, as while another program holds it, ends the command with exit status 2 and no object.
 - `complete`: whether there is a point, every point is answered, and nothing found stops a
   resubmission.
 - `ok`: whether the command ended with exit status 0. Given alone, it does not where there is no

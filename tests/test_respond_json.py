@@ -209,8 +209,8 @@ def test_a_note_changed_while_it_is_read_is_not_given_the_digest_it_then_has(
     before = hashlib.sha256(_note(project).read_bytes()).hexdigest()
     read = told.read_rounds
 
-    def changed_after(*given):
-        found = read(*given)
+    def changed_after(*given, **options):
+        found = read(*given, **options)
         with _note(project).open("a", encoding="utf-8", newline="\n") as note:
             note.write("# written by another program\n")
         return found
@@ -283,6 +283,78 @@ def test_a_round_of_another_shape_is_said_not_readable(project: Path, capsys) ->
     assert not one["readable"] and one["reviewers"] == []
     assert [found["severity"] for found in one["findings"]] == ["fail"]
     assert status == 1 and not said["ok"] and not said["complete"]
+
+
+NO_YAML = "round: 1\n  journal: [\n"
+
+
+def _of_g13(root: Path, capsys) -> list[tuple[str, str]]:
+    capsys.readouterr()
+    main(["check", str(root), "--json"])
+    return [(one["code"], one["message"]) for one in json.loads(capsys.readouterr().out)["findings"]
+            if one["gate"] == "G13"]  # fmt: skip
+
+
+def test_a_note_that_is_no_yaml_is_said_and_the_other_rounds_are_told(
+    project: Path, capsys
+) -> None:
+    """The page of a program had nothing on it for one note typed wrong (review of #1308)."""
+    _opened(project, _point("1.1", "No.", rebutted="It was planned."))
+    assert main(["respond", str(project), "--open"]) == 0
+    _note(project).write_text(NO_YAML, encoding="utf-8", newline="\n")
+    status, said = _said(project, capsys)
+    spoiled, other = said["rounds"]
+    assert status == 1 and not said["ok"] and not said["complete"]
+    assert not spoiled["readable"] and spoiled["reviewers"] == [] and spoiled["journal"] is None
+    assert spoiled["digest"] == hashlib.sha256(NO_YAML.encode()).hexdigest()
+    assert other["readable"] and other["round"] == 2 and other["reviewers"]
+    # What `check` says of it, which stops there.
+    (one,) = spoiled["findings"]
+    assert one["severity"] == "fail" and "round-1.yaml: cannot parse" in one["message"]
+    assert _of_g13(project, capsys) == [(one["code"], one["message"])]
+
+
+def test_a_note_that_is_not_utf_8_is_said_too(project: Path, capsys) -> None:
+    _opened(project, _point("1.1"))
+    _note(project).write_bytes(_note(project).read_bytes() + b"# caf\xe9\n")
+    status, said = _said(project, capsys)
+    (one,) = said["rounds"]
+    assert status == 1 and not one["readable"]
+    assert "round-1.yaml: cannot read as UTF-8" in one["findings"][0]["message"]
+
+
+def test_a_copy_that_cannot_be_read_and_a_claim_needs_leaves_an_answer(
+    project: Path, capsys
+) -> None:
+    """Saved again as Latin-1, and this claim is held to it."""
+    _opened(project, _point("1.1", "Done.", changed=[{"kind": "text", "quote": NEW}]))
+    (project / "revision" / "round-1" / "submitted" / "main.md").write_bytes(b"caf\xe9")
+    status, said = _said(project, capsys)
+    (one,) = said["rounds"]
+    assert status == 1 and not said["ok"] and not one["readable"]
+    (found,) = one["findings"]
+    assert "main.md: cannot read as UTF-8" in found["message"]
+    assert _of_g13(project, capsys) == [(found["code"], found["message"])]
+
+
+def test_a_round_opened_beside_one_that_cannot_be_read_is_told(project: Path, capsys) -> None:
+    """A program that was given no object tried again, and opened one more."""
+    _opened(project, _point("1.1"))
+    _note(project).write_text(NO_YAML, encoding="utf-8", newline="\n")
+    capsys.readouterr()
+    assert main(["respond", str(project), "--open", "--json"]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert [(one["round"], one["readable"]) for one in said["rounds"]] == [(1, False), (2, True)]
+
+
+def test_a_manuscript_that_cannot_be_read_is_no_fault_of_a_round(project: Path, capsys) -> None:
+    """A project that cannot be read has no object, as of every command."""
+    _opened(project, _point("1.1", "Done.", changed=[{"kind": "text", "quote": NEW}]))
+    (project / "manuscript" / "main.md").write_bytes(b"caf\xe9")
+    capsys.readouterr()
+    assert main(["respond", str(project), "--json"]) == 2
+    printed = capsys.readouterr()
+    assert not printed.out and "main.md: cannot read as UTF-8" in printed.err
 
 
 def test_a_value_that_does_not_exist_fails_while_drafting(project: Path, capsys) -> None:

@@ -475,6 +475,26 @@ def test_the_command_says_where_the_letter_stands(said: Callable[..., Said], pro
     assert code == 2 and told["error"]["code"] == "there"
 
 
+def test_a_letter_begun_beside_results_that_cannot_be_read_is_told(
+    said: Callable[..., Said], project: Path
+) -> None:
+    """It was written, and a program was given no object: it could not know that it is there."""
+    (project / "results" / "01_disproportionality.json").write_text("{ no", encoding="utf-8")
+    code, told, err = said("covering-letter", "--begin")
+    assert (project / LETTER).is_file() and f"wrote {LETTER}" in err
+    assert code == 0 and told["ok"] and told["error"] is None and told["letter"]["begun"]
+    # And that nothing was found in it is not to be taken for a letter with no gap.
+    assert told["findings"] == [] and "01_disproportionality.json" in told["unread"]
+    assert told["unread"] in err
+    # Asked alone it is a project that cannot be read, which has no object.
+    assert main(["covering-letter", str(project), "--json"]) == 2
+
+
+def test_a_letter_that_was_read_says_nothing_of_it(said: Callable[..., Said]) -> None:
+    for options in ((), ("--begin",), ("--begin",), ()):
+        assert said("covering-letter", *options)[1]["unread"] is None
+
+
 def test_what_the_journal_asks_of_the_letter_is_said(
     said: Callable[..., Said], project: Path
 ) -> None:

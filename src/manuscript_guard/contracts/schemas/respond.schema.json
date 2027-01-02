@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://manuscript-guard.org/schemas/respond/1",
   "title": "manuscript-guard respond --json",
-  "description": "What `manuscript-guard respond --json` prints: each revision round as it stands once the command has ended, its points by reviewer, and what is found of each point beside it. Where the project or a round's note cannot be read, it prints nothing here, says why on standard error and ends with exit status 2. The reviewers' words are the journal's, sent in confidence. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "description": "What `manuscript-guard respond --json` prints: each revision round as it stands once the command has ended, its points by reviewer, and what is found of each point beside it. Where the project cannot be read, or the system does not give a round's note, it prints nothing here, says why on standard error and ends with exit status 2. A round whose note cannot be parsed is in `rounds`, not `readable`. The reviewers' words are the journal's, sent in confidence. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
   "$defs": {
     "findings": {
       "type": "array",
@@ -95,7 +95,7 @@
           "pattern": "^[0-9a-f]{64}$"
         },
         "readable": {
-          "description": "Whether the note is of the shape a round has. Where it is not, `findings` says why and no point of it is read.",
+          "description": "Whether the round could be read. Where its note is not of the shape a round has or cannot be parsed, or the copy it keeps of what was sent is needed and is not UTF-8, `findings` says so and no point of it is given.",
           "type": "boolean"
         },
         "journal": { "type": ["string", "null"] },

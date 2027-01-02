@@ -29,8 +29,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Report
 
@@ -67,6 +65,7 @@ Place = tuple[int, str, int]
 def parts(project: Project, refused: frozenset[Place] = frozenset()) -> list[Part] | None:
     """The letter's parts in order, over every round, or None where there is no round. The
     authors' words have every binding filled in, as the manuscript prints them."""
+    from manuscript_guard.contracts._schema import read_structured
     from manuscript_guard.gates.revision import displays, rounds
     from manuscript_guard.text.placeholders import substitute
 
@@ -80,7 +79,7 @@ def parts(project: Project, refused: frozenset[Place] = frozenset()) -> list[Par
 
     said: list[Part] = []
     for number, path in found:
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        document = read_structured(path)
         if not isinstance(document, dict):
             continue
         said += [Part(ROUND, f"Round {number} — {document.get('journal', '')}".rstrip()),

@@ -157,7 +157,7 @@ def _round(
     from manuscript_guard.markedup.rounds import sent_copy
     from manuscript_guard.sent_copy import folder_of, keeps_text, opened_from
 
-    held = read.document or {}
+    held = read.document or read.note or {}
     folder = folder_of(project, read.number)
     paper = sent_copy(project, read.number)
     own = _taken(read.report, said)

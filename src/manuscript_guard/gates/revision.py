@@ -122,13 +122,15 @@ class PointRead:
 class RoundRead:
     """One round, with what is found of it and of no point: of the shape of its note, and of
     the copy it keeps. `document` is None where the note is not of that shape, or cannot be read
-    (`read_rounds`), and no point of it is then read."""
+    (`read_rounds`), and no point of it is then read. `note` is then the note, where it is one and
+    the copy beside it cannot be read."""
 
     number: int
     path: Path
     document: dict | None
     report: Report
     points: tuple[PointRead, ...] = ()
+    note: dict | None = None
 
 
 def signables(project: Project) -> list[Any]:
@@ -162,8 +164,9 @@ def _read_or_said(
     the next time: these are raised."""
     from manuscript_guard.running import guarded
 
+    note = None
     try:
-        read_structured(path)
+        note = read_structured(path)
     except ContractError as exc:
         why = exc
     else:
@@ -179,7 +182,7 @@ def _read_or_said(
     def stopped() -> Report:
         raise why
 
-    return RoundRead(number, path, None, guarded(GATE, stopped))
+    return RoundRead(number, path, None, guarded(GATE, stopped), note=note)
 
 
 def _read_round(

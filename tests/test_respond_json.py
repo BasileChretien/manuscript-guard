@@ -337,6 +337,58 @@ def test_a_copy_that_cannot_be_read_and_a_claim_needs_leaves_an_answer(
     assert _of_g13(project, capsys) == [(found["code"], found["message"])]
 
 
+def test_a_round_whose_copy_cannot_be_read_still_has_its_copy_and_its_journal(
+    project: Path, capsys
+) -> None:
+    _opened(project, _point("1.1", "Done.", changed=[{"kind": "text", "quote": NEW}]))
+    (before,) = _said(project, capsys)[1]["rounds"]
+    (project / "revision" / "round-1" / "submitted" / "main.md").write_bytes(b"caf\xe9")
+    (after,) = _said(project, capsys)[1]["rounds"]
+    assert before["sent"]["kept"] and after["sent"] == before["sent"]
+    assert after["journal"] == before["journal"] and not after["readable"]
+
+
+@pytest.mark.parametrize("spoiled", ["another note", "its own copy"])
+def test_a_point_that_was_written_is_told_beside_what_cannot_be_read(
+    project: Path, capsys, spoiled: str
+) -> None:
+    """It was written, and the exit status said that it had been refused."""
+    _opened(project, _point("1.1", "Done.", changed=[{"kind": "text", "quote": NEW}]))
+    assert main(["respond", str(project), "--open"]) == 0
+    if spoiled == "another note":
+        _note(project).write_text(NO_YAML, encoding="utf-8", newline="\n")
+        number = 2
+    else:
+        (project / "revision" / "round-1" / "submitted" / "main.md").write_bytes(b"caf\xe9")
+        number = 1
+    capsys.readouterr()
+    given = ["--point", "1.1", "--round", str(number), "--response", "Words.", "--json"]
+    assert main(["respond", str(project), *given]) == 0
+    printed = capsys.readouterr()
+    rounds = {one["round"]: one for one in json.loads(printed.out)["rounds"]}
+    assert [rounds[1]["readable"], rounds[2]["readable"]] == [False, True]
+    note = project / "revision" / f"round-{number}.yaml"
+    assert "Words." in note.read_text(encoding="utf-8")
+    # Said of the round that was written, and of no other.
+    assert ("main.md: cannot read as UTF-8" in printed.err) == (number == 1)
+
+
+@pytest.mark.parametrize("spoiled", ["the note", "the copy"])
+def test_the_word_letter_of_a_round_that_cannot_be_read_is_told_as_not_made(
+    project: Path, capsys, spoiled: str
+) -> None:
+    _opened(project, _point("1.1", "Done.", changed=[{"kind": "text", "quote": NEW}]))
+    if spoiled == "the note":
+        _note(project).write_text(NO_YAML, encoding="utf-8", newline="\n")
+    else:
+        (project / "revision" / "round-1" / "submitted" / "main.md").write_bytes(b"caf\xe9")
+    capsys.readouterr()
+    assert main(["respond", str(project), "--word", "--json"]) == 2
+    said = json.loads(capsys.readouterr().out)
+    assert not said["ok"] and not said["rounds"][0]["readable"]
+    assert "round-1.yaml cannot be read as a round" in said["letter"]["why"]
+
+
 def test_a_round_opened_beside_one_that_cannot_be_read_is_told(project: Path, capsys) -> None:
     """A program that was given no object tried again, and opened one more."""
     _opened(project, _point("1.1"))

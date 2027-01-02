@@ -1922,9 +1922,12 @@ def _change_point(args: argparse.Namespace) -> int:
     for claim in new:
         place = f" ({claim['section']})" if claim.get("section") else ""
         print(f"  it now claims: {printable(claim.get('quote') or claim['name'])}{place}")
-    found = [point.report for one in read_rounds(project, WARN) if one.path == written.path
-             for point in one.points if point.point["id"] == args.point
+    # Each of them, since the point is written by now: one that cannot be read is no refusal of it.
+    (own,) = [one for one in read_rounds(project, WARN, each=True) if one.path == written.path]
+    found = [point.report for point in own.points if point.point["id"] == args.point
              and (args.reviewer is None or point.reviewer == args.reviewer)]  # fmt: skip
+    if own.document is None:
+        found.append(own.report)
     if any(report.findings for report in found):
         print(merge_all(found).render(project.root))
     return 0

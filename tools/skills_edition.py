@@ -67,7 +67,10 @@ Anthropic's plugin directory. manuscript-guard is a toolkit for writing a scient
 manuscript in which every number can be traced to its source. The skills work with its
 Python package, which does the checking. Install the package first (`pip install
 manuscript-guard`, or with `pipx` or `uv tool`): the skills tell the agent which of its
-commands to run, and without it they do nothing.
+commands to run, and without it they do nothing. An analysis in R also uses the R package
+`manuscriptguard`, which the R section of
+[the installation page]({HOME}/blob/main/docs/install.md)
+says how to install from manuscript-guard's repository.
 
 Each release of manuscript-guard writes this repository from its own `plugin/skills`, so
 nothing here is edited by hand. Report a problem, or propose a change, at

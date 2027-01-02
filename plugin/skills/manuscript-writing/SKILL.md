@@ -349,11 +349,9 @@ use in a submission.
 
 ## If you are a model reading this
 
-Draft freely, then re-read the draft against this page before showing it to anyone. The
-constructions above will be in your first draft; that is what the page is for. The specific
-thing to check for is the one at the top: sentences that assert importance instead of
-stating a result. They are the hardest to notice and the most damaging to a paper, because
-a reviewer reads them as padding and a reader learns nothing from them.
+Draft freely, then re-read the draft against this page before showing it to anyone: the
+constructions above will be in it. Look first for the sentences that assert importance instead
+of stating a result, the hardest to notice and the most damaging.
 
 ## After a pass that was meant to change only the wording
 

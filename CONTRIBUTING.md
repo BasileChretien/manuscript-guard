@@ -298,6 +298,10 @@ release. Nothing there is edited by hand, and nothing of it is kept here.
   hooks run, as "Where the hooks run, they ask the person". The same file's
   `test_a_skill_says_what_a_hook_does_only_of_where_the_hooks_run` finds a sentence that
   says a hook acts and not that.
+- The directory refuses a new plugin with more than 500 KiB of text, and a skill that gives a
+  command fetching code. The same file holds both: `plugin/skills` stays under the first, and
+  what to install is said in the README. A skill at the limit loses what an agent would get
+  right without it, never a rule.
 - `.github/workflows/skills-edition.yml` starts and pushes as `template.yml` does, one
   commit a release, with a deploy key of the edition's repository: the secret
   `SKILLS_EDITION_DEPLOY_KEY` of this repository's `skills-edition` environment, which only

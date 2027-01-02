@@ -117,9 +117,10 @@ AGENTS.md              the rules of the project, for any agent working in it
 **Keep the `.gitattributes`.** Every digest is byte-exact, and a checkout that turns line
 endings into CRLF makes clean results look hand-edited. An SVG figure is kept as bytes: svglite
 on Windows writes CRLF, and normalised to LF the figure is no longer the one its render record
-and its review hold. **`literature/sources/` stays out of git** unless the authors chose to
-commit it in a private repository. **`results/` belongs to
-manuscript-guard**: every `.json` directly in it is read as a results fragment.
+and its review hold. **`literature/sources/` stays out of git**, since a public repository would
+publish the paywalled papers in it, unless the authors chose to commit it in a private one.
+**`results/` belongs to manuscript-guard**: every `.json` directly in it is read as a results
+fragment.
 
 ## 3. Stages
 

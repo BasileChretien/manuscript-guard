@@ -14862,11 +14862,26 @@ What papers converted from Word showed (see "What papers converted from Word sho
     compared.
     Pinned by `tests/test_compare.py::test_tables_are_matched_by_label_and_compared_cell_by_cell`
     and `tests/test_compare.py::test_columns_with_no_header_or_one_repeated_are_paired_by_their_place`.
-  - What a command of a LaTeX paper's own prints, `\total` for 412, is not in the text that is
-    compared. Its change is said, and no section, table or caption that uses it is said to be the
-    same; but where v1 types 412 and v2 `\total`, 412 reads as gone, and a letter that quotes
+  - What a command of a LaTeX paper's own prints is not in the text that is compared, nor in the
+    one a model is given, where it is not certain: one that is defined in two ways, or has an
+    optional argument; that repeats an argument, leaves one out or moves it; that uses a command
+    the reader does not work out, as a footnote's mark, a superscript, `\num` or a result bound by
+    `\mg`; whose line ends before the word that follows; or whose hyphen or quotation mark touches
+    another. Its change is said, and no section, table or caption that uses it is said to be the
+    same; but where v1 types 412 and v2 prints it so, 412 reads as gone, and a letter that quotes
     "412 adults" quotes text that v2 does not have. "Versions" names each such command.
-    Pinned by `tests/test_compare_commands.py::test_a_number_moved_into_a_command_reads_as_gone`.
+    Pinned by `tests/test_compare_commands.py::test_a_number_moved_into_a_command_reads_as_gone`
+    and `tests/test_compare_plain_commands.py::test_any_other_keeps_its_name`.
+  - A command in a formula or in the unit of a number is not read as what it prints, `$n = \total$`.
+    Pinned by `tests/test_compare_plain_commands.py::test_one_in_a_formula_or_a_unit_keeps_its_name`.
+  - Some words are read less well typed than by the command that prints them: a letter as `{\ss}`
+    is left out, and `4{\bf 2}` reads "4 2". In a caption with a command that is not certain the
+    same holds of an accent. So where one version types them and the other prints them by a
+    command, they read as changed.
+    Pinned by `tests/test_compare_plain_commands.py::test_words_read_less_well_typed_read_as_changed`.
+  - The gates, `audit` and the copy of what a journal received leave out what any command of a
+    paper's own prints, a plain one too.
+    Pinned by `tests/test_compare_plain_commands.py::test_the_gates_and_what_a_journal_received_are_read_as_before`.
   - Only a command that the paper's own files define is seen, with `\newcommand` and its like: one
     of a package or of the journal's class, one defined in another's body, and an environment are
     not, and a section where one of these changed can be said to be the same. So can one where only

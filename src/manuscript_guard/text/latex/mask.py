@@ -287,6 +287,8 @@ class Reading:
     #: leaves it out and prints its arguments (`comparing.commands` says what is left out). One
     #: in the unit of a siunitx command is among them, and there the view prints nothing.
     commands: tuple[tuple[int, int, str], ...] = ()
+    #: Where each of those that stand in such a unit starts.
+    in_units: tuple[int, ...] = ()
 
 
 #: The level of each sectioning command, as Markdown's `#` counts it; a part stands over a
@@ -620,6 +622,7 @@ def _before(reading: Reading, at: int) -> Reading:
         comments=spans(reading.comments), unprinted=spans(reading.unprinted),
         graphics=spans(reading.graphics), commands=spans(reading.commands),
         encodings=tuple(where for where in reading.encodings if where < at),
+        in_units=tuple(where for where in reading.in_units if where < at),
         skipped=tuple(block for block in reading.skipped if block.offset < at),
     )
 
@@ -913,6 +916,7 @@ class _Reader:
         self.encodings: list[int] = []
         #: The commands the reader does not know that would print (`Reading.commands`).
         self.commands: list[tuple[int, int, str]] = []
+        self.in_units: list[int] = []
         self.heading_at = -1
         #: What a picture prints as text (`pictures.py`): each brace that opens one, with where
         #: its prose starts, and each text without braces.
@@ -969,7 +973,8 @@ class _Reader:
                  tuple(self.graphics), tuple(self.defined_delimited),
                  tuple(self.defined_own), tuple(self.defined_literal),
                  tuple(self.encodings), tuple(self.skipped),
-                 tuple(self.defined_no_short), tuple(self.commands))  # fmt: skip
+                 tuple(self.defined_no_short), tuple(self.commands),
+                 tuple(self.in_units))  # fmt: skip
         if self.refused is None:
             return Reading(masked, (), *found)
         # Past the refusal nothing is read, its line breaks kept (`_unread`), and nothing the
@@ -1499,8 +1504,10 @@ class _Reader:
 
     def _passed_over(self, name: str, at: int, end: int) -> None:
         """Record a command the reader does not know where it would print."""
-        if self._prints() or self._in_a_unit():
+        in_a_unit = self._in_a_unit()
+        if in_a_unit or self._prints():
             self.commands.append((at, end, name))
+            self.in_units += [at] if in_a_unit else []
 
     def _in_a_unit(self) -> bool:
         """Whether this stands in the unit of a siunitx command that prints: the reader leaves

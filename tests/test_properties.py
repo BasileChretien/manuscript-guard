@@ -41808,10 +41808,11 @@ def _each_number_of(text: str, facts: tuple[str, ...]) -> Iterator[tuple[int, in
 
 # ------------------------------------------------- two versions, and the authors' own commands
 
-from generated import latex_two_versions  # noqa: E402
+from generated import latex_plain_commands, latex_two_versions  # noqa: E402
 
 from manuscript_guard.comparing import commands as own_commands  # noqa: E402
 from manuscript_guard.comparing import differences as versions_apart  # noqa: E402
+from manuscript_guard.comparing import plain as plain_commands  # noqa: E402
 from manuscript_guard.comparing import versions as versions_read  # noqa: E402
 from manuscript_guard.text.latex import defined as latex_defined  # noqa: E402
 
@@ -41860,6 +41861,35 @@ def test_a_section_is_the_same_where_its_words_its_commands_and_its_formulas_are
     for low, high in expected["pairs"]:
         for text in (old.text, new.text, given.text):
             assert re.search(rf"(?<!\d){low}\s+{high}(?!\d)", text), files
+
+
+@holds(25, st.tuples(latex_plain_commands(), st.booleans()))
+def test_a_plain_command_reads_as_its_words_typed_in_its_place(
+    drawn: tuple[list[dict[str, str]], bool],
+) -> None:
+    """A paper that prints words by plain commands of its authors', and the same paper with those
+    words typed: `compare` and a model are given the same text, no command is said to be left out,
+    and `compare` finds the two the same, either before the other."""
+    papers, back = drawn
+    with tempfile.TemporaryDirectory() as folder:
+        mains = []
+        for at, files in enumerate(papers):
+            (Path(folder) / f"v{at}").mkdir()
+            mains.append(Path(folder) / f"v{at}" / "main.tex")
+            mains[-1].write_text(files["main.tex"], encoding="utf-8")
+        by_name, typed = (versions_read.read_version(main) for main in mains)
+        given, as_typed = (versions_read.read_for_a_model(main) for main in mains)
+    assert by_name.left_out == given.notes == (), papers
+    for one, other in ((by_name.text, typed.text), (given.text, as_typed.text)):
+        assert one.split() == other.split(), papers
+    for one, other in ((by_name.sections, typed.sections), (given.sections, as_typed.sections)):
+        assert [(at.title, at.body.split()) for at in one] == [
+            (at.title, at.body.split()) for at in other], papers  # fmt: skip
+    old, new = (typed, by_name) if back else (by_name, typed)
+    found = [*versions_apart.sections(old, new), *versions_apart.tables(old, new),
+             *versions_apart.figures(old, new)]  # fmt: skip
+    assert {one.code for one in found} == {"section-same", "table-same", "figure-same"}, papers
+    assert not versions_apart.numbers(old, new) + versions_apart.commands(old, new), papers
 
 
 def _a_command_s_definition_is_not_compared(patch: pytest.MonkeyPatch) -> None:
@@ -41942,6 +41972,67 @@ def _a_command_that_prints_nothing_counts(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(latex_mask._Reader, "_prints", lambda self: True)
 
 
+def _what_xspace_adds_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands.Commands, "spaces", lambda self, name: False)
+
+
+def _the_spaces_before_an_argument_print(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(plain_commands, "_passed", lambda *given: True)
+
+
+def _only_what_stands_before_the_arguments_is_read(patch: pytest.MonkeyPatch) -> None:
+    whole = plain_commands._use
+    patch.setattr(plain_commands, "_use", lambda *given: (
+        use := whole(*given)) and use._replace(texts=use.texts[:1]))  # fmt: skip
+
+
+def _a_line_that_opens_on_a_command_may_be_a_heading(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(versions_read, "written_out", lambda text, marks: marks.written(text))
+
+
+def _a_command_another_uses_is_not_read_in_it(patch: pytest.MonkeyPatch) -> None:
+    pieces = own_commands.Commands.pieces
+    patch.setattr(own_commands.Commands, "pieces", lambda self, name, *, cell=False: (
+        None if self.within(name) else pieces(self, name, cell=cell)))  # fmt: skip
+
+
+def _a_plain_command_s_own_space_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    pieces = own_commands.Commands.pieces
+    patch.setattr(own_commands.Commands, "pieces", lambda self, name, *, cell=False: (
+        found := pieces(self, name, cell=cell))
+        and tuple(one.strip() for one in found))  # fmt: skip
+
+
+def _a_plain_command_is_not_read_in_a_caption(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(versions_read, "plain_uses", lambda source, commands: [])
+
+
+def _a_plain_command_in_a_cell_is_read_as_in_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own_commands, "plain_uses",
+                  lambda source, commands, *, cells=False: plain_commands.plain_uses(
+                      source, commands))  # fmt: skip
+
+
+def _two_captions_are_compared_only_as_they_are_typed(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(versions_read.Display, "prints_as", lambda self, other: False)
+
+
+_PLAIN_BROKEN = {
+    "the space xspace adds is left out": _what_xspace_adds_is_left_out,
+    "the spaces before an argument print": _the_spaces_before_an_argument_print,
+    "only what stands before the arguments is read": _only_what_stands_before_the_arguments_is_read,
+    "a line that opens on a command may be a heading":
+        _a_line_that_opens_on_a_command_may_be_a_heading,
+    "a command another uses is not read in it": _a_command_another_uses_is_not_read_in_it,
+    "a plain command's own space is dropped": _a_plain_command_s_own_space_is_dropped,
+    "a plain command is not read in a caption": _a_plain_command_is_not_read_in_a_caption,
+    "a plain command in a cell is read as in a sentence":
+        _a_plain_command_in_a_cell_is_read_as_in_a_sentence,
+    "two captions are compared only as they are typed":
+        _two_captions_are_compared_only_as_they_are_typed,
+}  # fmt: skip
+
+
 _COMMANDS_BROKEN = {
     "a command's definition is not compared": _a_command_s_definition_is_not_compared,
     "a command is not marked where it stands": _a_command_is_not_marked,
@@ -41968,6 +42059,8 @@ BROKEN = {
     **{case: (broken,
               test_a_section_is_the_same_where_its_words_its_commands_and_its_formulas_are)
        for case, broken in _COMMANDS_BROKEN.items()},
+    **{case: (broken, test_a_plain_command_reads_as_its_words_typed_in_its_place)
+       for case, broken in _PLAIN_BROKEN.items()},
     **{case: (break_it,
               test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not)
        for case, break_it in (

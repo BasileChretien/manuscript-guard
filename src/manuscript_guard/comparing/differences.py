@@ -10,9 +10,10 @@
   is one gone and one new (DESIGN.md, "Known gaps").
 - **Figures** are matched by their label, and their captions compared. A picture is not.
 - **Commands** a LaTeX paper defines for itself: each used in both versions that does not stand
-  for the same in both, `\\total` printing 412 in one and 421 in the other. The text leaves out what
-  they print, so a section, a table or a caption that reads the same is not said to be the same
-  where one of them, or a displayed formula, is not (`comparing.commands`).
+  for the same in both, `\\total` printing 412 in one and 421 in the other. The text has what a
+  plain one prints and leaves out what any other does, so a section, a table or a caption that
+  reads the same is not said to be the same where one of them, or a displayed formula, is not
+  (`comparing.commands`).
 - **Numbers**, with citation keys and bindings, as `reworded` reads them (`reworded.facts`),
   in the prose: those of the reference list and of the tables are left to the reference list
   and the tables. One gone and one new in two sentences paired within a changed stretch
@@ -39,7 +40,7 @@ from collections.abc import Callable, Sequence
 from manuscript_guard import claims
 from manuscript_guard.auditing.measured import measured
 from manuscript_guard.auditing.report import Item, about
-from manuscript_guard.comparing.commands import Both
+from manuscript_guard.comparing.commands import Both, named
 from manuscript_guard.comparing.versions import Display, Heading, Version
 from manuscript_guard.findings import INFO, WARN, cut
 from manuscript_guard.gates.revision import as_quoted
@@ -276,7 +277,7 @@ def _cells(name: str, was: Sequence[tuple[str, ...]], now: Sequence[tuple[str, .
             one = before[one_at] if one_at < len(before) else ""
             two = row[two_at] if two_at < len(row) else ""
             if " ".join(one.split()) != " ".join(two.split()):
-                one, two = repr(one), repr(two)
+                one, two = _as_told(one, two)
             elif _read_by_name(one) != _read_by_name(two) and _stands(one) != _stands(two):
                 one, two = _quoted(_read_by_name(one)), _quoted(_read_by_name(two))
             else:
@@ -290,18 +291,30 @@ def _cells(name: str, was: Sequence[tuple[str, ...]], now: Sequence[tuple[str, .
     return said
 
 
+def _as_told(one: str, two: str) -> tuple[str, str]:
+    """Two cells that read otherwise, as they read; with the names of the commands left out where
+    one of them leaves any out and the other none: "1.42*" in v1, "1.42 \\sig" in v2."""
+    whole = [cell.whole if isinstance(cell, _Cell) else cell for cell in (one, two)]
+    lacks = [" ".join(cell.split()) != " ".join(read.split())
+             for cell, read in zip((one, two), whole, strict=True)]  # fmt: skip
+    if lacks[0] != lacks[1]:
+        return _quoted(whole[0]), _quoted(whole[1])
+    return repr(one), repr(two)
+
+
 def _quoted(text: str) -> str:
     """`repr` of a text, with the backslash of a command in it as it is typed."""
     return repr(text).replace("\\\\", "\\")
 
 
 class _Cell(str):
-    """A cell as it reads; with the names of the commands of the authors' own that the reading
-    leaves out, which are shown where nothing else tells two cells apart; and with what they
-    print, which is the same whatever their names."""
+    """A cell as it reads; with the names of the commands of the authors' own in it, which are
+    shown where nothing else tells two cells apart; with what they print, which is the same
+    whatever their names; and with the names of those alone that the reading leaves out."""
 
     named: str
     stands: str
+    whole: str
 
 
 def _read_by_name(cell: str) -> str:
@@ -319,15 +332,18 @@ def _named_rows(display: Display, both: Both, commands: Commands) -> list[tuple[
         cells = [_Cell(cell) for cell in row]
         for cell, one in zip(cells, marked, strict=True):
             cell.named = " ".join(both.written(one).split())
-            cell.stands = both.printed(one, commands)
+            cell.stands = both.printed(one, commands, stars=True)
+            cell.whole = " ".join(named(one, commands).split())
         rows.append(tuple(cells))
     return rows
 
 
 def _captions(was: Display, now: Display, both: Both) -> tuple[str, str] | None:
     """Two captions as they are said where they differ: as they read, and where they read the
-    same with the names of the commands of the authors' own in them. None where they do not, or
-    where it is the names alone that do."""
+    same with the names of the commands of the authors' own that the reading leaves out. None where
+    they do not, where they print the same, or where it is the names alone that do."""
+    if was.prints_as(now):
+        return None
     if _key(was.caption) != _key(now.caption):
         return repr(shown(was.caption)), repr(shown(now.caption))
     marked = [next(one.marked_texts()) for one in (was, now)]
@@ -335,7 +351,8 @@ def _captions(was: Display, now: Display, both: Both) -> tuple[str, str] | None:
     if _key(stood) == _key(stands) or (
             _key(both.printed(marked[0], both.old)) == _key(both.printed(marked[1], both.new))):
         return None
-    return _quoted(shown(stood)), _quoted(shown(stands))
+    return tuple(_quoted(shown(" ".join(named(one, commands).split())))
+                 for one, commands in zip(marked, (both.old, both.new), strict=True))  # fmt: skip
 
 
 def _display_item(section: str, code: str, message: str, display: Display) -> Item:

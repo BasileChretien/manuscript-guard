@@ -1859,11 +1859,14 @@ features:
       itself that no longer print the same.
     status: works
     commands: [compare]
-    tests: [tests/test_compare.py, tests/test_compare_commands.py]
+    tests:
+      - tests/test_compare.py
+      - tests/test_compare_commands.py
+      - tests/test_compare_plain_commands.py
     docs: docs/refereeing.md
     limits: >-
-      What such a command prints is not in the text that is compared: it is said beside it. One that
-      a package or the journal's class defines is not seen.
+      What such a command prints is in the text that is compared where it is certain; where it is
+      not, it is said beside it. One that a package or the journal's class defines is not seen.
 
   - id: confidential-paper
     stage: others
@@ -1902,6 +1905,7 @@ features:
       - tests/test_confidential_read.py
       - tests/test_confidential_report.py
       - tests/test_compare_commands.py
+      - tests/test_compare_plain_commands.py
     docs: docs/refereeing.md#one-reading-by-a-model-on-your-own-computer
     limits: >-
       A model is often wrong, and nothing here measures how often. That it runs on this computer is

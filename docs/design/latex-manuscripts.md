@@ -331,7 +331,9 @@ A use of the macro is read as an unknown command is: its name is blanked and its
 read. So with `\newcommand{\ci}[2]{95\% CI #1--#2}`, the `95` is found at the definition and
 each number of `\ci{1.2}{3.4}` at the use. Nothing is
 expanded, because an expansion is text at a place the file does not hold, with no offset to
-give a finding.
+give a finding. Only `compare`, and the text a model on the person's computer is given, have what
+a plain definition prints in its place ("A plain command is read as what it prints", in
+[a paper read by its editor or a referee](a-paper-read-by-its-editor-or-a-referee.md)).
 
 A length in a definition's body, typed as TeX reads one with its unit against its number, in
 a unit TeX measures the page in and a paper does not, `pt`, `sp`, `dd`, `em`, `ex` or `mu`,

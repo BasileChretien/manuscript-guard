@@ -32,11 +32,14 @@ from manuscript_guard.comparing.commands import (
     marks_in,
     named,
     of_command,
-    parted,
+    of_plain,
     unmarked,
+    written_out,
 )
+from manuscript_guard.comparing.plain import Plain, plain_uses
 from manuscript_guard.said import say
 from manuscript_guard.text.latex.defined import Commands, defined
+from manuscript_guard.text.latex.mask import NUL
 
 #: The formats `compare` reads, by suffix.
 SUFFIXES = {".md": "Markdown", ".markdown": "Markdown", ".txt": "Markdown",
@@ -88,6 +91,13 @@ class Display:
     read: bool = True
     #: Of a LaTeX version, its caption and its rows with such marks; None of any other.
     marked: tuple[str, tuple[tuple[str, ...], ...]] | None = None
+    #: And what its caption prints, where every command in it is known exactly. A caption is read
+    #: more as it is typed: "95\\% of 1--2".
+    exact: str | None = None
+
+    def prints_as(self, other: Display) -> bool:
+        """Whether its caption is known to print what another's does."""
+        return self.exact is not None and self.exact == other.exact
 
     def marked_texts(self) -> Iterator[str]:
         """Its marked caption, and each of its marked cells."""
@@ -354,12 +364,21 @@ def _tree(path: Path) -> tuple[Any, list, list[str], list[str]]:
     return tree, sources, absent, [str(one) for one in read.unreadable]
 
 
-def _whole(path: Path, sources: list) -> str:
+def _whole(path: Path, sources: list, commands: Commands | None = None) -> str:
+    """The text of the sources, with what each of `commands` prints or its name where one is given,
+    marked (`comparing.commands`)."""
     from manuscript_guard.text.latex.printed import printed
 
+    marks, shown = Marks(), sources
+    if commands is not None:
+        sources, shown = ([marked(one, commands, marks, cells=cells) for one in sources]
+                          for cells in (False, True))  # fmt: skip
     text = printed(sources, quoting=True, items=True).text
     # `printed` leaves out what stands in a table and a caption.
-    text = "\n\n".join((text, *_displayed(sources)))
+    displayed = "\n\n".join(["", *_displayed(shown)])
+    if commands is not None:
+        text, displayed = written_out(text, marks), marks.written(displayed)
+    text += displayed
     if not re.search(r"[^\W\d_]", text):
         raise Unreadable(f"{path} holds no text to compare")
     return text
@@ -367,9 +386,9 @@ def _whole(path: Path, sources: list) -> str:
 
 @dataclass(frozen=True)
 class ForAModel:
-    """A LaTeX paper as a model on this computer is given it: its text and its sections, with the
-    name of each command of the authors' own where it stands, and what is not read of it, each in a
-    sentence."""
+    """A LaTeX paper as a model on this computer is given it: its text and its sections, with what
+    each plain command of the authors' own prints (`comparing.plain`), the name of any other where
+    it stands, and what is not read of it, each in a sentence."""
 
     text: str
     sections: tuple[Heading, ...]
@@ -377,12 +396,12 @@ class ForAModel:
 
 
 def read_for_a_model(path: Path) -> ForAModel:
-    """`latex_text` with a name where a command of the authors' own prints, since "We counted
+    """`latex_text` with what a command of the authors' own prints, or its name, since "We counted
     adults" reads as the authors' fault, and what the text leaves out. Raises `Unreadable`."""
     version = read_version(path)
     tree, sources, absent, unreadable = _tree(path)
-    commands, marks = defined(tree.files), Marks()
-    text = marks.written(_whole(path, [marked(one, commands, marks) for one in sources]))
+    commands = defined(tree.files)
+    text = _whole(path, sources, commands)
     names = left_out([text], commands)
     sections = tuple(replace(one, body=named(one.marked, commands)) for one in version.sections)
     left = (left_out_said(names, commands, given=True),) if names else ()
@@ -447,7 +466,6 @@ def _typed(sources: list, own: set[str]) -> str:
 
 def _displayed(sources: list) -> Iterator[str]:
     """Each caption and each table cell of the sources, as it is printed."""
-    from manuscript_guard.text.latex.mask import NUL
     from manuscript_guard.text.latex.printed import caption_spans
     from manuscript_guard.text.latex.tables import latex_tables
     from manuscript_guard.text.latex.views import bindings, markdown_view
@@ -465,6 +483,7 @@ def _latex(path: Path) -> Version:
     from manuscript_guard.auditing.latex import read_latex
     from manuscript_guard.text.blocks import scannable
     from manuscript_guard.text.latex.printed import printed
+    from manuscript_guard.text.section_names import plain
     from manuscript_guard.text.sections import split_sections
 
     read = read_latex([path])
@@ -474,12 +493,13 @@ def _latex(path: Path) -> Version:
     commands, marks = defined(tree.files), Marks()
     sources = [source for _path, source in tree.files
                if not source.path.lower().endswith(".sty")]  # fmt: skip
-    view = printed([parted(source, commands) for source in sources], quoting=True)
-    text = view.text
-    # The same lines, each command and each displayed formula that they leave out marked.
-    with_marks = marks.written(
-        printed([marked(source, commands, marks) for source in sources], quoting=True).text)
-    found = [(s.title, s.level, s.line) for s in split_sections(scannable(text)) if s.level]
+    # Each command the reader does not know marked, with what a plain one prints, and each displayed
+    # formula; and the same lines as they read.
+    view = printed([marked(source, commands, marks) for source in sources], quoting=True)
+    with_marks = written_out(view.text, marks)
+    text = unmarked(with_marks)
+    found = [(" ".join(plain(s.title).split()), s.level, s.line)
+             for s in split_sections(scannable(text)) if s.level]  # fmt: skip
 
     def placed(line: int) -> tuple[Path, int | None]:
         where = view.place_line(line)
@@ -535,6 +555,7 @@ class _Shown:
     line: int
     rows: tuple[tuple[str, ...], ...] = ()
     read: bool = True
+    exact: str | None = None
 
 
 def _floats(tree, commands: Commands, marks: Marks) -> tuple[
@@ -554,7 +575,7 @@ def _floats(tree, commands: Commands, marks: Marks) -> tuple[
     by_path = {source.path: (path, source) for path, source in tree.files}
     entry = next((source.path for path, source in tree.files if path == tree.entry),
                  tree.files[0][1].path if tree.files else None)  # fmt: skip
-    held = {path: list(latex_tables(marked(source, commands, marks)))
+    held = {path: list(latex_tables(marked(source, commands, marks, cells=True)))
             for path, source in tree.files}  # fmt: skip
     shown: list[_Shown] = []
     seen: set[str] = set()
@@ -564,7 +585,7 @@ def _floats(tree, commands: Commands, marks: Marks) -> tuple[
             return
         seen.add(name)
         path, source = by_path[name]
-        mine = _displays(path, source, held, marks)
+        mine = _displays(path, source, held, commands, marks)
         events = [(at, 0, target) for at, target in source.targets]
         events += [(start, 1, display) for start, _end, display in mine]
         for at, step, what in sorted(events, key=lambda event: (event[0], event[1])):
@@ -608,13 +629,14 @@ def _rows_of(table) -> tuple[tuple[str, ...], ...]:
 
 
 def _display(label: str | None, caption: str, path: Path, line: int,
-             rows: tuple[tuple[str, ...], ...], read: bool, marks: Marks) -> Display:  # fmt: skip
+             rows: tuple[tuple[str, ...], ...], read: bool, marks: Marks,
+             exact: str | None = None) -> Display:  # fmt: skip
     """A table or a figure from its caption and its cells as they were read, marks among them."""
     caption = marks.written(caption)
     rows = tuple(tuple(marks.written(cell) for cell in row) for row in rows)
     plain = tuple(tuple(" ".join(unmarked(cell).split()) for cell in row) for row in rows)
     return Display(label, " ".join(unmarked(caption).split()), path, line, plain, read,
-                   (caption, rows))  # fmt: skip
+                   (caption, rows), exact)  # fmt: skip
 
 
 def _numbered(displays: list[_Shown], name: str, marks: Marks) -> list[Display]:
@@ -622,11 +644,12 @@ def _numbered(displays: list[_Shown], name: str, marks: Marks) -> list[Display]:
     view cannot count."""
     every = all(display.counted for display in displays)
     return [_display(f"{name} {at}" if every else None, display.caption, display.path,
-                     display.line, display.rows, display.read, marks)
+                     display.line, display.rows, display.read, marks, display.exact)
             for at, display in enumerate(displays, 1)]  # fmt: skip
 
 
-def _displays(path: Path, source, held: dict, marks: Marks) -> list[tuple[int, int, _Shown]]:
+def _displays(path: Path, source, held: dict, commands: Commands,
+              marks: Marks) -> list[tuple[int, int, _Shown]]:  # fmt: skip
     """Each display one file writes in the printed view G2's pointers read, where it stands
     in the file, with its caption and, where the display is a float's one table display and
     the float holds one table, that table's cells; otherwise its cells are not read."""
@@ -641,12 +664,14 @@ def _displays(path: Path, source, held: dict, marks: Marks) -> list[tuple[int, i
     numbered = re.compile(f"{DISPLAY}([^{MARK_END}]*){MARK_END}")
     is_read, comments = _passed_over(source.reading)
     text = source.text
+    plain = {one.start: one for one in plain_uses(source, commands)}
     found = []
     for start, end, written in _pointing_events(source):
         kinds = [mark[:1] for mark in numbered.findall(written) if mark[:1] in "tfTF"]
         if not kinds:
             continue
-        captions = [_braced(source, opened + 1, marks) for _begun, opened, _closed
+        captions = [(_braced(source, opened + 1, plain, marks),
+                     _in_print(source, opened + 1, commands)) for _begun, opened, _closed
                     in _numbered_captions(text, start, end, is_read, comments)]  # fmt: skip
         first, last = text.count("\n", 0, start) + 1, text.count("\n", 0, end) + 1
         inputs = sum(1 for one in _INPUT.finditer(text, start, end) if is_read(one.start()))
@@ -659,8 +684,8 @@ def _displays(path: Path, source, held: dict, marks: Marks) -> list[tuple[int, i
         one = sum(kind in "tT" for kind in kinds) == 1 and (
             (len(cells) == 1 and not inputs) or (not cells and inputs == targets == 1))
         for at, kind in enumerate(kinds):
-            shown = _Shown(kind.lower(), kind.islower(), captions[at] if at < len(captions)
-                           else "", path, first)  # fmt: skip
+            caption, exact = captions[at] if at < len(captions) else ("", None)
+            shown = _Shown(kind.lower(), kind.islower(), caption, path, first, exact=exact)
             if shown.kind == "t":
                 shown.read = one
                 shown.rows = _rows_of(cells[0]) if one and cells else ()
@@ -668,18 +693,38 @@ def _displays(path: Path, source, held: dict, marks: Marks) -> list[tuple[int, i
     return found
 
 
-def _braced(source: Any, opened: int, marks: Marks) -> str:
-    """The argument whose brace opens just before `opened`, its commands and braces taken
-    out, with a mark where one the reader does not know stood."""
-    text = source.text
+def _in_print(source: Any, opened: int, commands: Commands) -> str | None:
+    """What the argument whose brace opens just before `opened` prints, its label aside; None
+    where that is not known exactly."""
+    typed = source.text[opened : _closes(source.text, opened)]
+    return commands.in_print(re.sub(r"\\label\s*\{[^{}]*\}", "", typed))
+
+
+def _closes(text: str, opened: int) -> int:
+    """Where the brace closes that opens just before `opened`."""
     depth, at = 1, opened
     while at < len(text) and depth:
         depth += {"{": 1, "}": -1}.get(text[at], 0) if text[at - 1] != "\\" else 0
         at += 1
-    held = text[opened : at - 1]
-    for start, _end, name in reversed(source.reading.commands):
-        if opened <= start < at:
-            here = start - opened
-            held = f"{held[:here]}{marks.held(of_command(name))}{held[here:]}"
-    said = re.sub(r"\\(?:label|ref|cite[a-z]*)\s*\{[^{}]*\}", " ", held)
+    return at - 1
+
+
+def _braced(source: Any, opened: int, plain: dict[int, Plain], marks: Marks) -> str:
+    """The argument whose brace opens just before `opened`, its commands and braces taken
+    out, with a mark where one the reader does not know stood, and what a `plain` one prints."""
+    closed = _closes(source.text, opened)
+    held = list(source.text[opened:closed])
+    for start, _end, name in source.reading.commands:
+        if not opened <= start < closed:
+            continue
+        if start not in plain:
+            held[start - opened] = marks.held(of_command(name)) + held[start - opened]
+            continue
+        use = plain[start]
+        for here in range(start, use.end):  # its name, its braces, and the spaces it passes over
+            if source.reading.masked[here] == NUL or here in use.gone:
+                held[here - opened] = ""
+        for here, mark in of_plain(use):
+            held[here - opened] = marks.held(mark)
+    said = re.sub(r"\\(?:label|ref|cite[a-z]*)\s*\{[^{}]*\}", " ", "".join(held))
     return " ".join(_COMMAND.sub(" ", said).split())

@@ -78,7 +78,7 @@
       "type": "object",
       "required": [
         "name", "long_name", "version", "applies_to", "source_url", "retrieved_on", "licence",
-        "kind", "superseded_by", "state", "can_fetch", "file", "findings", "items"
+        "download_url", "kind", "superseded_by", "state", "can_fetch", "file", "findings", "items"
       ],
       "additionalProperties": false,
       "properties": {
@@ -90,12 +90,16 @@
           "$ref": "#/$defs/words"
         },
         "source_url": {
-          "description": "The page the items were taken from.",
+          "description": "The page the items were taken from; of a list that is not here, the one its recipe names.",
           "$ref": "#/$defs/words"
         },
         "retrieved_on": { "$ref": "#/$defs/words" },
         "licence": {
-          "description": "What the guideline's document says of its use. Show it where the items are shown.",
+          "description": "What the guideline's document says of its use. Show it where the items are shown, and before the list is fetched: of one that is not here, it is as its recipe has it.",
+          "$ref": "#/$defs/words"
+        },
+        "download_url": {
+          "description": "The address that `fetch` takes the document from, as its recipe has it: say it when you ask, since it is not always the publisher's. Null where the list is here, or the recipe has none.",
           "$ref": "#/$defs/words"
         },
         "kind": {

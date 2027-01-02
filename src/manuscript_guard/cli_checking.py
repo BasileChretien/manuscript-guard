@@ -1479,9 +1479,10 @@ def cmd_fetch(args: argparse.Namespace) -> int:
             continue
 
         url = args.url or meta.get("download_url")
+        document = sources / recipe.document
         if not url:
             print(f"  {meta['name']}: no download URL recorded")
-            print(f"    open {meta['source_url']}, save the file into {sources},")
+            print(f"    open {meta['source_url']}, save the file as {document},")
             print("    or re-run with --url <direct link> --save-url")
             failed += 1
             continue
@@ -1490,12 +1491,14 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         try:
             result = fetch_document(
                 url,
-                sources / recipe.document,
+                document,
                 expected_sha256=meta.get("sha256"),
                 overwrite=args.force,
             )
         except FetchError as exc:
             print(f"    FAILED: {exc}")
+            # It looks for that name alone.
+            print(f"    A file you download yourself has to be saved as {document}")
             failed += 1
             continue
 

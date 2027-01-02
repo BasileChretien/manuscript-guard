@@ -32,6 +32,7 @@ from manuscript_guard.gates.reporting import (
     of_the_choice,
     read_checklist,
     recipe_names,
+    recipe_says,
     superseded_by,
 )
 from manuscript_guard.policy import apply_stage, resolve_stage
@@ -42,6 +43,8 @@ SCHEMA = "manuscript-guard/checklist/1"
 GUIDELINE, SCALE = "guideline", "scale"
 #: What is said of a guideline as its own document says it.
 _ABOUT = ("long_name", "version", "applies_to", "source_url", "retrieved_on", "licence")
+#: What its recipe says of it too, for a person who is asked whether to fetch it.
+_BEFORE = ("source_url", "licence")
 
 
 class Written(Protocol):
@@ -113,9 +116,12 @@ def _read(project: Project, name: str, reading: Reading) -> Checklist:
 def _guideline(project: Project, one: Checklist) -> dict[str, Any]:
     published = one.published or {}
     elsewhere = one.state == NOT_RETRIEVED
+    recipe = recipe_says(project, one.name) if elsewhere else {}
+    about = {key: recipe.get(key) for key in _BEFORE} if elsewhere else published
     return {
         "name": one.name,
-        **{key: _text(published.get(key)) for key in _ABOUT},
+        **{key: _text(about.get(key)) for key in _ABOUT},
+        "download_url": _text(recipe.get("download_url")),
         "kind": SCALE if published.get("kind") == SCALE else GUIDELINE,
         "superseded_by": superseded_by(project, one.name),
         "state": one.state,

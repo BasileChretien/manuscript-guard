@@ -346,7 +346,14 @@ def checker_tells_the_same(verb: str, said: Any, printed: str) -> None:
                 assert (" not recorded: " in line) == (given["became"] == "not-recorded"), line
                 assert ("of an earlier version" in line) == (given["became"] == "earlier"), line
                 assert not wrote or Path(given["file"]).name in line, (given, line)
-        assert said["written"] == ("this was a look" not in printed), printed
+        added = any(one["counts"][kind] for one in said["files"]
+                    for kind in ("counts", "changed", "gone")) or any(
+            one["approval"] and one["approval"]["became"] in ("approves", "earlier")
+            or any(filing["filed"] for filing in one["comments"]) for one in said["files"])
+        lost = any(one["counts"]["not-recorded"]
+                   or one["approval"] and one["approval"]["became"] == "not-recorded"
+                   or any(filing["refused"] for filing in one["comments"]) for one in said["files"])
+        assert said["written"] == ("this was a look" not in printed and (added or not lost)), said
     elif verb == "status" and not refused:
         assert (f"{said['counts']['items']} item(s); {said['counts']['outstanding']} nobody has "
                 "answered") in printed, printed  # fmt: skip

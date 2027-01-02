@@ -18,6 +18,7 @@ the author still says what was done.
 
 from __future__ import annotations
 
+import difflib
 import re
 from pathlib import Path
 
@@ -169,27 +170,34 @@ class _Places:
 
     def of(self, finding: dict, supplementary: bool) -> tuple[str, int] | None:
         """The file and the line of the paragraph the comment was made on, in the comment's
-        own document (the paper or its supplement). The paragraph its identifier names,
-        where it still has the digest filed with the comment; else the
-        one paragraph with that digest, where only one has it; else, where the commented
-        words stand once in the document's body, the paragraph its identifier names if they
-        are in it, or the line they are on. None where none of these holds: two paragraphs
-        that read the same, or words that stand twice, are not guessed between."""
+        own document (the paper or its supplement). The one paragraph with the digest filed
+        with the comment, where only one has it, unless the one its identifier names is another
+        wording of it; else, where the commented words stand once in the document's body (for a
+        table, in a row typed there), the paragraph its identifier names if they are in it, or
+        the line they are on. None where none of these holds: two paragraphs that read the same,
+        a paragraph that moved or was reworded beside its copy, or words that stand twice, are
+        not guessed between. The identifier is a position: a paragraph written above makes it
+        name the neighbour, or a copy once enough is (review of #1355)."""
         files = [entry for entry in self._files() if entry[3] == supplementary]
         paragraphs = {name: (path, raw, text, start) for path, raw, _body, _supp, tagged in files
                       for name, text, start in tagged}  # fmt: skip
         digest = finding.get("paragraph_sha256")
         named = paragraphs.get(finding.get("where") or "")
-        if digest and named and digest_of(named[2]) == digest:
-            return self._line(named[0], named[1], named[3])
         same = [entry for entry in paragraphs.values() if digest and digest_of(entry[2]) == digest]
-        if len(same) == 1:
+        if same:
+            # What was commented on read as these do: its words, were they found, would be another
+            # paragraph's, which has them without the marks these have them in.
+            if len(same) > 1 or named and named not in same and _rewords(named[2], same[0][2]):
+                return None
             return self._line(same[0][0], same[0][1], same[0][3])
-        # "text" has no paragraph in the source, the title above all: its words are quoted,
-        # since where else the body holds them is not where it is (round 2 of #511).
+        # "text" has no paragraph in the source, the title above all: its words are quoted, since
+        # where else the body holds them is not where it is (round 2 of #511). Nor is the prose the
+        # place of a table's, which may be put in by its name (review of #1355).
         anchored = _plain(finding.get("anchored") or "") if finding["block"] != "text" else ""
-        found = [(path, raw, at) for path, raw, body, _supp, _tagged in files
-                 for at in _plain_finds(raw, anchored, body)] if anchored else []  # fmt: skip
+        rows = finding["block"] == "table"
+        found = [(path, raw, at) for path, raw, body, _supp, _tagged in files if anchored
+                 for at in _plain_finds(raw, anchored, body)
+                 if not rows or _in_a_row(raw, at)]  # fmt: skip
         if len(found) != 1:
             return None
         path, raw, at = found[0]
@@ -203,6 +211,19 @@ class _Places:
         except ValueError:
             shown = path.name
         return shown, raw.count(chr(10), 0, start) + 1
+
+
+def _rewords(text: str, other: str) -> bool:
+    """Whether one of these reads as another wording of the other: most of their words are the
+    same, in the same order."""
+    return difflib.SequenceMatcher(None, text.split(), other.split(), autojunk=False).ratio() > 0.6
+
+
+def _in_a_row(raw: str, at: int) -> bool:
+    """Whether the line of `raw` that holds `at` is a row of a table typed there."""
+    start = raw.rfind(chr(10), 0, at) + 1
+    end = raw.find(chr(10), at)
+    return "|" in raw[start : end if end >= 0 else len(raw)]
 
 
 def _plain(text: str) -> str:

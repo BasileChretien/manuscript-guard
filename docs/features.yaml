@@ -1855,11 +1855,15 @@ features:
     title: Compare two versions
     says: >-
       Sets a revised manuscript beside the version before it: the sections, tables,
-      numbers, citations and claims that changed.
+      numbers, citations and claims that changed, and the commands a LaTeX paper defines for
+      itself that no longer print the same.
     status: works
     commands: [compare]
-    tests: [tests/test_compare.py]
+    tests: [tests/test_compare.py, tests/test_compare_commands.py]
     docs: docs/refereeing.md
+    limits: >-
+      What such a command prints is not in the text that is compared: it is said beside it. One that
+      a package or the journal's class defines is not seen.
 
   - id: confidential-paper
     stage: others
@@ -1894,7 +1898,10 @@ features:
       The beginning of a report can be written from it, with each paragraph of the model's marked.
     status: works
     commands: [confidential]
-    tests: [tests/test_confidential_read.py, tests/test_confidential_report.py]
+    tests:
+      - tests/test_confidential_read.py
+      - tests/test_confidential_report.py
+      - tests/test_compare_commands.py
     docs: docs/refereeing.md#one-reading-by-a-model-on-your-own-computer
     limits: >-
       A model is often wrong, and nothing here measures how often. That it runs on this computer is

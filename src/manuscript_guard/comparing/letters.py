@@ -35,12 +35,13 @@ from pathlib import Path
 
 from manuscript_guard import claims
 from manuscript_guard.auditing.report import Item
+from manuscript_guard.comparing.commands import Both
 from manuscript_guard.comparing.differences import GATE, prose, shown
-from manuscript_guard.comparing.versions import Unreadable, Version, label_of
+from manuscript_guard.comparing.versions import Display, Unreadable, Version, label_of
 from manuscript_guard.findings import INFO, WARN
 from manuscript_guard.gates.quotations import WORDS
 from manuscript_guard.gates.revision import as_quoted, quoted_in
-from manuscript_guard.said import anded, say
+from manuscript_guard.said import anded, in_turn, say
 
 LETTER = "Response letter"
 COMMENTS = "Your comments"
@@ -289,12 +290,26 @@ def status(name: str, old: Version, new: Version) -> str:
     if not was:
         return say("new in v2")
     same = [held_by(d) for d in was] == [held_by(d) for d in now]
+    reasons = _not_all_the_same(was, now, Both(old.commands, new.commands)) if same else []
+    if reasons:
+        return say("it reads the same in both versions, but {reasons}", reasons=in_turn(reasons))
     if kind == "tables":
         return say("its cells and caption the same in both versions" if same else
                    "its cells and caption changed")  # fmt: skip
     if kind == "figures":
         return say("its caption the same in both versions" if same else "its caption changed")
     return say("its text the same in both versions" if same else "its text changed")
+
+
+def _not_all_the_same(was: list, now: list, both: Both) -> list[str]:
+    """Why what reads the same is not (`comparing.commands`), each reason once."""
+    found = []
+    for before, after in zip(was, now, strict=True):
+        if isinstance(after, Display):
+            found += both.displays_unlike(before, after)
+        else:
+            found += both.unlike(before.marked or before.body, after.marked or after.body)[0]
+    return list(dict.fromkeys(found))
 
 
 def _lines(lines: list[int]) -> str:

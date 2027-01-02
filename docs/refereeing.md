@@ -82,8 +82,9 @@ points against it.
   provider can be named. While the command runs, it can connect to nothing but that Ollama.
 - **The whole paper, or nothing.** It reads the newest version in the folder and the supplement with
   it. Where the model cannot hold all of it, nothing is read: name a model that holds more, or the
-  paper's file alone with `--file`. No figure is read, nor an equation made in Word. It says so,
-  and which files were not.
+  paper's file alone with `--file`. No figure is read, nor an equation made in Word, and in a LaTeX
+  paper a command of the authors' own, as `\total`, stands by its name and not as what it prints.
+  It says so, and which files were not.
 - **Each point quotes words of the paper**, and is put under the file and the section where they
   stand. A point whose words are not in the paper is set apart, and so is one that says whether the
   paper should be published. That is for you to say.
@@ -463,6 +464,16 @@ runs it too, with every option below, under "Compare a revision": [audit-page.md
   and each row by its first cell, with the columns and rows added and removed. A table
   renumbered reads as one gone and one new.
 - **Figures**, by their label: their captions the same or changed. A picture is not compared.
+- **Commands of the authors' own**, in a LaTeX paper: each one used in both versions that does not
+  stand for the same in both, where it is defined: "\total prints '412' in v1 and '421' in v2",
+  for `\newcommand{\total}{412}`. Where what it prints is not certain, the report gives the
+  definition as it is typed. The text that is compared leaves out what such a command prints, and
+  "Versions" names those it leaves out, twelve of them where there are more, and says how many
+  more. So a section, a table or a caption that reads the same is not said to be the same where one
+  of its commands prints something else, nor is a section where a displayed formula changed. A
+  colour or a highlight taken off new words is no change, nor is another name for a command that
+  prints the same, nor other spaces in a formula. A letter made bold is another symbol in a
+  formula, and the same word in a sentence.
 - **Numbers, citations and bindings** of the prose, gone, new or changed, each at its line in
   the new version. The reference list's and the tables' numbers are left to those.
 - **Claims**: each changed sentence that now claims more, less or the opposite, as `reworded`

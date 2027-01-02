@@ -512,6 +512,7 @@ def for_audit(report, flags: list[str], show: Show) -> Draft:
 def for_compare(found, flags: list[str], show: Show) -> Draft:
     """The draft of a comparison (`comparing.report.Comparison`)."""
     from manuscript_guard.comparing import differences
+    from manuscript_guard.comparing.commands import left_out_said
     from manuscript_guard.comparing.differences import _pdf_of
     from manuscript_guard.comparing.report import AUDITED, VERSIONS
 
@@ -533,6 +534,9 @@ def for_compare(found, flags: list[str], show: Show) -> Draft:
         unchecked.append(f"The tables and the figures: not compared, since "
                          f"{'v2' if pdf is found.new else 'v1'} is a PDF, which holds no table "
                          "or figure as one.")  # fmt: skip
+    unchecked += [f"{name}: {left_out_said(version.left_out, version.commands)}."
+                  for name, version in (("v1", found.old), ("v2", found.new))
+                  if version.left_out]  # fmt: skip
     exact = list(found.exact)
     exact_ids = {id(item) for item, _mark in exact}
     same = {f"{part}-same" for part in ("section", "table", "figure")}
@@ -547,7 +551,8 @@ def for_compare(found, flags: list[str], show: Show) -> Draft:
         ["v2's audit reported nothing of its reference list."])
     counted = {section: sum(1 for item, _m in rest if item.section == section)
                for section in (differences.SECTIONS, differences.TABLES, differences.FIGURES,
-                               differences.NUMBERS, differences.CLAIMS, AUDITED)}  # fmt: skip
+                               differences.COMMANDS, differences.NUMBERS, differences.CLAIMS,
+                               AUDITED)}  # fmt: skip
     # v2's counted findings are in the exact findings, and found by its audit all the same
     # (round 1 of #487: "v2 audited" was said to report nothing beside them).
     counted[AUDITED] += len(exact)
@@ -563,6 +568,8 @@ def for_compare(found, flags: list[str], show: Show) -> Draft:
         ("Tables, cell by cell", both(lambda v: len(v.tables)), counted[differences.TABLES]),
         ("Figures, by their captions", both(lambda v: len(v.figures)),
          counted[differences.FIGURES]),
+        *([("Commands of the authors' own", both(lambda v: len(v.commands.definitions)),
+            counted[differences.COMMANDS])] if old.commands or new.commands else []),
         ("Numbers, citations and bindings of the prose", "the prose of both versions read",
          counted[differences.NUMBERS]),
         ("Claims made stronger, weaker or turned round", "the changed sentences read",

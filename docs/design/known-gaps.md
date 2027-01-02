@@ -14862,6 +14862,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     compared.
     Pinned by `tests/test_compare.py::test_tables_are_matched_by_label_and_compared_cell_by_cell`
     and `tests/test_compare.py::test_columns_with_no_header_or_one_repeated_are_paired_by_their_place`.
+  - What a command of a LaTeX paper's own prints, `\total` for 412, is not in the text that is
+    compared. Its change is said, and no section, table or caption that uses it is said to be the
+    same; but where v1 types 412 and v2 `\total`, 412 reads as gone, and a letter that quotes
+    "412 adults" quotes text that v2 does not have. "Versions" names each such command.
+    Pinned by `tests/test_compare_commands.py::test_a_number_moved_into_a_command_reads_as_gone`.
+  - Only a command that the paper's own files define is seen, with `\newcommand` and its like: one
+    of a package or of the journal's class, one defined in another's body, and an environment are
+    not, and a section where one of these changed can be said to be the same. So can one where only
+    a cross-reference or a glossary's entry did.
+    Pinned by `tests/test_compare_commands.py::test_a_command_no_file_of_the_paper_defines_is_not_seen`.
+  - Which of two definitions a switch of the preamble chooses, `\finaltrue` before an `\iffinal`, is
+    not followed. A section where the switch alone changed is said to be the same.
+    Pinned by `tests/test_compare_commands.py::test_a_switch_is_not_followed`.
+  - A formula is compared as it is typed, its spaces and its colours aside: `{\bf x}` and
+    `\mathbf{x}` print the same and are said not to be.
+    Pinned by `tests/test_compare_commands.py::test_a_formula_typed_another_way_is_another`.
+  - A unit that is typed, `\SI{5}{mg}` against `\SI{5}{ug}`, is not in the text, so the section is
+    said to be the same. One that a command of the paper's own gives is seen.
+    Pinned by `tests/test_compare_commands.py::test_a_unit_that_is_typed_is_not_seen`.
   - Only quoted text, of four words or more in double quotation marks or a block quotation,
     and a named table, figure or section anchor a line of the letter or a comment to the
     paper. A comment that says "the second paragraph of the Discussion" or "your new

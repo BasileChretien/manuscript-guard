@@ -9,6 +9,10 @@
   each row by its first cell. A column or a row added or removed is said. A table renumbered
   is one gone and one new (DESIGN.md, "Known gaps").
 - **Figures** are matched by their label, and their captions compared. A picture is not.
+- **Commands** a LaTeX paper defines for itself: each used in both versions that does not stand
+  for the same in both, `\\total` printing 412 in one and 421 in the other. The text leaves out what
+  they print, so a section, a table or a caption that reads the same is not said to be the same
+  where one of them, or a displayed formula, is not (`comparing.commands`).
 - **Numbers**, with citation keys and bindings, as `reworded` reads them (`reworded.facts`),
   in the prose: those of the reference list and of the tables are left to the reference list
   and the tables. One gone and one new in two sentences paired within a changed stretch
@@ -35,17 +39,20 @@ from collections.abc import Callable, Sequence
 from manuscript_guard import claims
 from manuscript_guard.auditing.measured import measured
 from manuscript_guard.auditing.report import Item, about
+from manuscript_guard.comparing.commands import Both
 from manuscript_guard.comparing.versions import Display, Heading, Version
 from manuscript_guard.findings import INFO, WARN, cut
 from manuscript_guard.gates.revision import as_quoted
 from manuscript_guard.keys import NONE, placed
 from manuscript_guard.reworded import NUMBER, Fact, facts
-from manuscript_guard.said import anded, say
+from manuscript_guard.said import anded, in_turn, say
+from manuscript_guard.text.latex.defined import Commands
 
 GATE = "compare"
 SECTIONS = "Sections"
 TABLES = "Tables"
 FIGURES = "Figures"
+COMMANDS = "Commands of the authors' own"
 NUMBERS = "Numbers, citations and bindings"
 CLAIMS = "Claims"
 #: How much of a sentence a finding shows with it.
@@ -126,6 +133,7 @@ def sections(old: Version, new: Version) -> list[Item]:
     pairs = sorted((at, now[key]) for key, at in was.items() if key in now)
     kept = _ordered(pairs)
     matched = {after: before for before, after in pairs}
+    both = Both(old.commands, new.commands)
     found: list[Item] = []
     for at, heading in enumerate(new.sections):
         if at not in matched:
@@ -141,6 +149,11 @@ def sections(old: Version, new: Version) -> list[Item]:
                 say("changed: {old} words in v1, {new} in v2", old=f"{words[0]:,}",
                     new=f"{words[1]:,}"))  # fmt: skip
         code = "section-same" if same else "section-changed"
+        reasons, of_a_command = both.unlike(before.marked or before.body,
+                                            heading.marked or heading.body) if same else ([], False)
+        if reasons:
+            code = "section-command" if of_a_command else "section-formula"
+            said = say("the same words in both versions, but {reasons}", reasons=in_turn(reasons))
         if (matched[at], at) not in kept:
             code, said = "section-moved", say("moved, and {said}", said=said)
         message = say("{section}: {said}", section=_named(heading), said=said)
@@ -262,15 +275,67 @@ def _cells(name: str, was: Sequence[tuple[str, ...]], now: Sequence[tuple[str, .
                 continue
             one = before[one_at] if one_at < len(before) else ""
             two = row[two_at] if two_at < len(row) else ""
-            if " ".join(one.split()) == " ".join(two.split()):
+            if " ".join(one.split()) != " ".join(two.split()):
+                one, two = repr(one), repr(two)
+            elif _read_by_name(one) != _read_by_name(two) and _stands(one) != _stands(two):
+                one, two = _quoted(_read_by_name(one)), _quoted(_read_by_name(two))
+            else:
                 continue
             said.append(say("{table}, row {row}, column {column}: {was} in v1, {now} in v2",
                             table=name, row=repr(row[0]), column=repr(_title(header, two_at)),
-                            was=repr(one), now=repr(two)))  # fmt: skip
+                            was=one, now=two))  # fmt: skip
     said += [say("{table}: the row {row} is gone from v2", table=name,
                  row=repr(row[0] if row else ""))
              for key, row in stood.items() if key not in stands]  # fmt: skip
     return said
+
+
+def _quoted(text: str) -> str:
+    """`repr` of a text, with the backslash of a command in it as it is typed."""
+    return repr(text).replace("\\\\", "\\")
+
+
+class _Cell(str):
+    """A cell as it reads; with the names of the commands of the authors' own that the reading
+    leaves out, which are shown where nothing else tells two cells apart; and with what they
+    print, which is the same whatever their names."""
+
+    named: str
+    stands: str
+
+
+def _read_by_name(cell: str) -> str:
+    return cell.named if isinstance(cell, _Cell) else " ".join(cell.split())
+
+
+def _stands(cell: str) -> str:
+    return cell.stands if isinstance(cell, _Cell) else " ".join(cell.split())
+
+
+def _named_rows(display: Display, both: Both, commands: Commands) -> list[tuple[str, ...]]:
+    """A table's rows in the version of `commands`, each cell a `_Cell`."""
+    rows = []
+    for row, marked in zip(display.rows, (display.marked or ("", display.rows))[1], strict=True):
+        cells = [_Cell(cell) for cell in row]
+        for cell, one in zip(cells, marked, strict=True):
+            cell.named = " ".join(both.written(one).split())
+            cell.stands = both.printed(one, commands)
+        rows.append(tuple(cells))
+    return rows
+
+
+def _captions(was: Display, now: Display, both: Both) -> tuple[str, str] | None:
+    """Two captions as they are said where they differ: as they read, and where they read the
+    same with the names of the commands of the authors' own in them. None where they do not, or
+    where it is the names alone that do."""
+    if _key(was.caption) != _key(now.caption):
+        return repr(shown(was.caption)), repr(shown(now.caption))
+    marked = [next(one.marked_texts()) for one in (was, now)]
+    stood, stands = (" ".join(both.written(one).split()) for one in marked)
+    if _key(stood) == _key(stands) or (
+            _key(both.printed(marked[0], both.old)) == _key(both.printed(marked[1], both.new))):
+        return None
+    return _quoted(shown(stood)), _quoted(shown(stands))
 
 
 def _display_item(section: str, code: str, message: str, display: Display) -> Item:
@@ -301,6 +366,7 @@ def tables(old: Version, new: Version) -> list[Item]:
     """Each table of either version: gone, new, its caption changed, and its cells."""
     if _pdf_of(old, new) is not None:
         return _not_compared("tables", TABLES, old, new)
+    both = Both(old.commands, new.commands)
     found: list[Item] = []
     for before, after in _matched(old.tables, new.tables):
         if after is None:
@@ -317,10 +383,9 @@ def tables(old: Version, new: Version) -> list[Item]:
             continue
         was = old.tables[before]
         changes = []
-        if table.label and _key(was.caption) != _key(table.caption):
+        if table.label and (captions := _captions(was, table, both)) is not None:
             changes.append(say("{table}: its caption changed: {was} in v1, {now} in v2",
-                               table=_name(table), was=repr(shown(was.caption)),
-                               now=repr(shown(table.caption))))  # fmt: skip
+                               table=_name(table), was=captions[0], now=captions[1]))  # fmt: skip
         if not (was.read and table.read):
             unread = anded([v for v, read in (("v1", was.read), ("v2", table.read))
                             if not read])  # fmt: skip
@@ -332,9 +397,16 @@ def tables(old: Version, new: Version) -> list[Item]:
                                        table))  # fmt: skip
             found += [_display_item(TABLES, "table-changed", said, table) for said in changes]
             continue
-        changes += _cells(_name(table), was.rows, table.rows)
-        if not changes:
-            cells = sum(len(row) for row in table.rows)
+        changes += _cells(_name(table), _named_rows(was, both, old.commands),
+                          _named_rows(table, both, new.commands))  # fmt: skip
+        cells = sum(len(row) for row in table.rows)
+        if not changes and (reasons := both.displays_unlike(was, table)):
+            found.append(_display_item(TABLES, "table-command",
+                                       say("{table}: its cells read the same in both versions "
+                                           "({count} cells), but {reasons}", table=_name(table),
+                                           count=cells, reasons=in_turn(reasons)),
+                                       table))  # fmt: skip
+        elif not changes:
             found.append(_display_item(TABLES, "table-same",
                                        say("{table}: the same in both versions, cell by cell "
                                            "({count} cells)", table=_name(table), count=cells),
@@ -348,6 +420,7 @@ def figures(old: Version, new: Version) -> list[Item]:
     gone. Its picture is not compared."""
     if _pdf_of(old, new) is not None:
         return _not_compared("figures", FIGURES, old, new)
+    both = Both(old.commands, new.commands)
     found: list[Item] = []
     for before, after in _matched(old.figures, new.figures):
         if after is None:
@@ -362,17 +435,42 @@ def figures(old: Version, new: Version) -> list[Item]:
                                        figure))  # fmt: skip
         else:
             was, figure = old.figures[before], new.figures[after]
-            if _key(was.caption) == _key(figure.caption):
-                said, code = say("its caption is the same in both versions"), "figure-same"
-            else:
-                said = say("its caption changed: {was} in v1, {now} in v2",
-                           was=repr(shown(was.caption)), now=repr(shown(figure.caption)))
+            if (captions := _captions(was, figure, both)) is not None:
+                said = say("its caption changed: {was} in v1, {now} in v2", was=captions[0],
+                           now=captions[1])  # fmt: skip
                 code = "figure-changed"
+            elif reasons := both.displays_unlike(was, figure):
+                said = say("its caption has the same words in both versions, but {reasons}",
+                           reasons=in_turn(reasons))
+                code = "figure-command"
+            else:
+                said, code = say("its caption is the same in both versions"), "figure-same"
             found.append(_display_item(FIGURES, code,
                                        say("{figure}: {said} (its picture is not compared)",
                                            figure=figure.label, said=said),
                                        figure))  # fmt: skip
     return found
+
+
+# ---------------------------------------------------------------- the authors' commands
+
+
+def commands(old: Version, new: Version) -> list[Item]:
+    """Each command the paper defines and uses in both versions that does not stand for the same
+    in both, with what it prints in each, where it is defined."""
+    found = []
+    for one in Both(old.commands, new.commands).changed(_marked(old), _marked(new)):
+        version = new if one.in_new else old
+        defined = version.commands.definitions[one.name][-1]
+        found.append(about(Item(COMMANDS, GATE, "command-changed", one.message, INFO, False,
+                                defined.path, defined.line), f"\\{one.name}", NONE))  # fmt: skip
+    return found
+
+
+def _marked(version: Version) -> list[str]:
+    """What the version's commands stand in: its sections, and its tables and figures."""
+    return [*(one.marked for one in version.sections),
+            *(text for one in (*version.tables, *version.figures) for text in one.marked_texts())]
 
 
 # ----------------------------------------------------------------------------- numbers

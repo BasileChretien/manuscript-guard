@@ -179,16 +179,17 @@ def _left(version: Version | None, read: Sequence[Path]) -> Iterator[str]:
 
 
 def _text(file: Path) -> tuple[Text, list[str]]:
-    from manuscript_guard.comparing.versions import Unreadable, latex_text, read_version
+    from manuscript_guard.comparing.versions import Unreadable, read_for_a_model, read_version
 
     try:
+        if file.suffix.lower() == ".tex":
+            # Its tables and captions, which its sections leave out, follow the text.
+            paper = read_for_a_model(file)
+            return Text(paper.text, tuple(Section(one.title, one.body) for one in paper.sections)
+                        ), list(paper.notes)  # fmt: skip
         version = read_version(file)
         whole, said = version.text, []
-        if version.kind == "LaTeX":
-            # Its tables and captions, which its sections leave out, follow the text.
-            whole, _typed, absent, unreadable = latex_text(file)
-            said = [*absent, *unreadable]
-        elif version.kind == "PDF":
+        if version.kind == "PDF":
             said = ["its tables are read as lines of text, and not as cells"]
         elif version.kind == "Word" and (count := _equations(file)):
             said = [f"{count} {'equation' if count == 1 else 'equations'} made in Word, which the "

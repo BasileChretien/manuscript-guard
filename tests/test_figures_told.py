@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 import yaml
+from lsp_client import link_folder
 
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
@@ -254,6 +255,45 @@ def test_a_figure_typed_in_and_one_nobody_placed(project: Path, capsys) -> None:
     assert flow["alt_file"] == "manuscript/media/flow chart.guard.yaml"
     spare = said["spare.svg"]
     assert (spare["placed"], spare["supplementary"], spare["legend"]) == ("not-placed", None, None)
+
+
+def test_a_picture_outside_the_project_is_not_the_one_of_its_name_inside(
+    project: Path, tmp_path: Path, capsys
+) -> None:
+    """A page showed the wrong one of the two (app 91): a picture outside is named by its file
+    name alone, as one that lies beside the paper is."""
+    shared = tmp_path / "somebody" / "shared"
+    shared.mkdir(parents=True)
+    svg = (project / "figures" / "forest.svg").read_text(encoding="utf-8")
+    (project / "away.svg").write_text(svg, "utf-8")
+    (shared / "away.svg").write_text(
+        svg.replace("</svg>", "<rect width='4' height='4'/></svg>"), "utf-8")
+    with (project / MAIN).open("a", encoding="utf-8") as page:
+        page.write(f"\n![Shared](<{(shared / 'away.svg').as_posix()}>)\n\n![Ours](away.svg)\n")
+    said = told(capsys, project)["figures"]
+    ours, theirs = (content_digest(folder / "away.svg") for folder in (project, shared))
+    assert ours != theirs
+    assert sorted((one["file"], one["outside"], one["content_sha256"]) for one in said) == sorted([
+        ("away.svg", False, ours), ("away.svg", True, theirs),
+        ("figures/forest.svg", False, content_digest(project / "figures" / "forest.svg"))])
+    away = next(one for one in said if one["outside"])
+    assert [away["files"], away["alt_file"], away["review_file"], away["legend"]["file"]] == [
+        ["away.svg"], "away.guard.yaml", "away.review.yaml", "manuscript/main.md"]  # fmt: skip
+
+
+def test_a_picture_through_a_link_in_the_project_is_found_by_its_path(
+    project: Path, tmp_path: Path, capsys
+) -> None:
+    """Its `file` leads to it, so it is not said to be outside, wherever the link goes."""
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "map.svg").write_bytes((project / "figures" / "forest.svg").read_bytes())
+    link_folder(project / "linked", shared)
+    with (project / MAIN).open("a", encoding="utf-8") as page:
+        page.write("\n![Map](linked/map.svg)\n")
+    (one,) = [one for one in told(capsys, project)["figures"] if "map" in one["file"]]
+    assert (one["file"], one["outside"]) == ("linked/map.svg", False)
+    assert content_digest(project / one["file"]) == one["content_sha256"]
 
 
 def test_a_dot_in_a_figure_s_name_is_of_its_name(project: Path, capsys) -> None:

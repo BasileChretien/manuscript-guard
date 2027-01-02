@@ -44,7 +44,7 @@ from manuscript_guard.gates.figure_review import (
     reviewable,
 )
 from manuscript_guard.gates.figures import content_digest
-from manuscript_guard.gates.placed_figures import _named
+from manuscript_guard.gates.placed_figures import _from_root, _named
 from manuscript_guard.policy import apply_stage, resolve_stage
 from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import substitute
@@ -161,6 +161,7 @@ def _figure(
     return {
         "name": one.name,
         "file": _named(one.figure, root),
+        "outside": _from_root(one.figure, root) is None,
         "files": [_named(path, root) for path in _files(one.figure)],
         "placed": NOT_PLACED if placed is None else BOUND if placed.bound else TYPED,
         "supplementary": None if placed is None else placed.supplementary,

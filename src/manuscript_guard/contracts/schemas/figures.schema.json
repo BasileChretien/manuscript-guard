@@ -113,6 +113,7 @@
       "required": [
         "name",
         "file",
+        "outside",
         "files",
         "placed",
         "supplementary",
@@ -134,9 +135,13 @@
           "minLength": 1
         },
         "file": {
-          "description": "One file of it, from the project's folder, `/` between folders: what `review --record-figure` takes. Of a picture outside the project, its file's name alone.",
+          "description": "One file of it, from the project's folder, `/` between folders: what `review --record-figure` takes. Of a picture outside the project, its file's name alone, which `outside` says.",
           "type": "string",
           "minLength": 1
+        },
+        "outside": {
+          "description": "True where the paper takes the picture from outside the project's folder. `file`, `files`, `alt_file`, `review_file` and the `file` of each of `earlier` are then names alone, of files that lie beside the picture: a file of that name in the project is another. False where `file` leads to the picture, through a link in the project too.",
+          "type": "boolean"
         },
         "files": {
           "description": "Every file of it, one to a format, in the order a build prefers them.",

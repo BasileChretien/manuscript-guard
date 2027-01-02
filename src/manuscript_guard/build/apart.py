@@ -99,10 +99,14 @@ def spans(text: str, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule]]:
     return found
 
 
-def _without(text: str, cut: list[tuple[int, int, BoxRule]]) -> str:
+def _without(text: str, cut: list[tuple[int, int, BoxRule]], *, numbered: bool = False) -> str:
+    """`text` with each box cut out; `numbered`, with its line ends left, so that each line of
+    the paper below it is at its number (review of #1350)."""
     kept, at = [], 0
     for start, end, _rule in cut:
         kept.append(text[at:start])
+        if numbered:
+            kept.append("\n" * text.count("\n", start, end))
         at = end
     return "".join(kept) + text[at:]
 
@@ -148,7 +152,8 @@ def set_apart(project, ordered: list) -> tuple[list, list[Apart]]:
                 )
             alone = "\n" * written.count("\n", 0, from_) + written[from_:to]
             boxes.append(Apart(rule.id, one.path, one.text[start:end].strip() + "\n", alone))
-        kept.append(replace(one, text=_without(one.text, built), read=_without(written, typed)))
+        kept.append(replace(one, text=_without(one.text, built),
+                            read=_without(written, typed, numbered=True)))  # fmt: skip
     return kept, boxes
 
 

@@ -30,7 +30,6 @@ import bisect
 import contextlib
 import difflib
 import hashlib
-import html
 import itertools
 import json
 import os
@@ -44,6 +43,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from manuscript_guard.character_references import unescaped
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.docxtext import TOKEN, spaced
 from manuscript_guard.safexml import UnsafeDocument, parse_xml, read_member
@@ -2686,7 +2686,7 @@ def _shows(match: re.Match[str]) -> str:
     """What Word's paragraph shows of one construct `_SCAN` found."""
     kind = match.lastgroup or ""
     if kind == "entity":
-        return html.unescape(match.group(0))
+        return unescaped(match.group(0))
     if kind == "nbsp":
         return "\u00a0"
     group = _INLINE[kind][2]

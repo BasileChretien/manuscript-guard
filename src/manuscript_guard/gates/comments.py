@@ -169,25 +169,29 @@ class _Places:
 
     def of(self, finding: dict, supplementary: bool) -> tuple[str, int] | None:
         """The file and the line of the paragraph the comment was made on, in the comment's
-        own document (the paper or its supplement). The paragraph its identifier names,
-        where it still has the digest filed with the comment; else the
-        one paragraph with that digest, where only one has it; else, where the commented
-        words stand once in the document's body, the paragraph its identifier names if they
-        are in it, or the line they are on. None where none of these holds: two paragraphs
-        that read the same, or words that stand twice, are not guessed between."""
+        own document (the paper or its supplement). The one paragraph with the digest filed
+        with the comment, where only one has it, unless the one its identifier names is
+        another that holds the commented words too; else, where those words stand once in the
+        document's body, the paragraph its identifier names if they are in it, or the line
+        they are on. None where none of these holds: two paragraphs that read the same, a
+        paragraph that moved or was reworded beside its copy, or words that stand twice, are
+        not guessed between. The identifier is a position, and names a copy once enough is
+        written above it (review of #1355)."""
         files = [entry for entry in self._files() if entry[3] == supplementary]
         paragraphs = {name: (path, raw, text, start) for path, raw, _body, _supp, tagged in files
                       for name, text, start in tagged}  # fmt: skip
         digest = finding.get("paragraph_sha256")
         named = paragraphs.get(finding.get("where") or "")
-        if digest and named and digest_of(named[2]) == digest:
-            return self._line(named[0], named[1], named[3])
         same = [entry for entry in paragraphs.values() if digest and digest_of(entry[2]) == digest]
-        if len(same) == 1:
+        anchored = _plain(finding.get("anchored") or "")
+        reworded = named not in same and named and anchored and _plain_finds(named[2], anchored, 0)
+        if len(same) == 1 and not reworded:
             return self._line(same[0][0], same[0][1], same[0][3])
-        # "text" has no paragraph in the source, the title above all: its words are quoted,
-        # since where else the body holds them is not where it is (round 2 of #511).
-        anchored = _plain(finding.get("anchored") or "") if finding["block"] != "text" else ""
+        # "text" has no paragraph in the source, the title above all, nor has a table, which is
+        # put in by its name: its words are quoted, since where else the body holds them is not
+        # where it is (round 2 of #511, review of #1355).
+        if finding["block"] in ("text", "table"):
+            return None
         found = [(path, raw, at) for path, raw, body, _supp, _tagged in files
                  for at in _plain_finds(raw, anchored, body)] if anchored else []  # fmt: skip
         if len(found) != 1:

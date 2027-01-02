@@ -490,6 +490,10 @@ def test_a_note_filed_nowhere_is_not_said_to_be_filed_already(
                for one in done["files"]]  # fmt: skip
     assert told_of == [([True], 0), ([True, False], 1), ([False], 1), ([True], 0)], done["files"]
     assert not any(filing["filed"] for one in done["files"] for filing in one["comments"])
+    assert done["written"] is False, "nothing is"
+    # Of what is all in the record already, it is said to be.
+    assert bring(capsys, project, look(capsys, project, before)["fingerprint"],
+                 before)["written"] is True  # fmt: skip
 
 
 def test_a_build_that_stops_says_what_the_pages_before_it_hold(

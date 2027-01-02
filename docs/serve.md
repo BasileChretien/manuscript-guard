@@ -1713,8 +1713,10 @@ record it on a person's yes:
 - `ok` is false, with exit status 1, where something in the files counts for nothing or is not
   recorded and nothing else came in. With one answer that counts, or an approval of the paper as it
   is, it is true: go by `counts` and `approval`.
-- `written` is whether anything was recorded. A record of notes that could not be written is
-  `refused` in `comments`, with why. Where `checks/decisions.csv` could not be, a spreadsheet having
+- `written` is whether what the files hold is in the record: something of it was put there, or it was
+  there already. It is false where all that was new was refused: nothing was written, and the same
+  files can be brought again. A record of notes that could not be written is `refused` in `comments`,
+  with why. Where `checks/decisions.csv` could not be, a spreadsheet having
   it open, the command stops with the code `not-written`, and `files` holds those it recorded before.
 
 **`checker build --json`** gives the `pages` written, each `by` whom and its `path`, and how many

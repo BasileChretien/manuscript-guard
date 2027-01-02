@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 import manuscript_guard
+from manuscript_guard import roundtrip
 from manuscript_guard.auditing import by_title
 from manuscript_guard.character_references import shortened, unescaped
 from manuscript_guard.cli import main
@@ -68,6 +69,7 @@ READERS: dict[str, Callable[[Path], Callable[[str], object]]] = {
         f"<p title='{text}'>{text}</p>".encode()).text(),
     "a journal's page": lambda at: _paged(at, journal_quotes.page_text),
     "a publisher's proof": lambda _: reading._untagged,
+    "a paragraph, as Word shows it": lambda _: lambda text: "".join(roundtrip._read(text).shows),
 }  # fmt: skip
 
 
@@ -135,7 +137,6 @@ PYTHONS_OWN = {
     "reporting/rows.py": "poppler's markup, which writes a page's `&` as `&amp;`",
     "checking/bundle.py": "a page this tool wrote, its title escaped",
     "tracked.py": "a list this tool wrote, escaped; and a ValueError there is said",
-    "roundtrip.py": "a paragraph of the paper's own text, as its authors wrote it",
 }
 
 

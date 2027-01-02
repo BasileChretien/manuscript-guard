@@ -75,7 +75,7 @@
       ]
     },
     "readings": {
-      "description": "What `confidential read` made: a model on this computer read the paper, a file for each reading (confidential-reading.schema.json), by its path from the folder. Where there is one, Ollama can keep what the model read after the folder is gone: on some Macs, on the disk for a day after its last use.",
+      "description": "What `confidential read` made: a model on this computer read the paper, a file for each reading (confidential-reading.schema.json), by its path from the folder. A reading that was stopped or failed leaves none, so where there is none a model may have been given the paper all the same. Ollama can keep what it read after the folder is gone: on some Macs, on the disk for a day after its last use.",
       "type": "array",
       "items": {
         "type": "string",

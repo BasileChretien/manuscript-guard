@@ -4,7 +4,9 @@ The reader of LaTeX leaves out what it does not know, a command of the authors' 
 so `compare` said "the same in both versions" of a section whose number stood in one and changed.
 It never does now: each command used whose definition differs is a fact of its own, no section, no
 table and no caption that uses one is said to be the same, and what the text leaves out is said of
-each version (`comparing.commands`).
+each version (`comparing.commands`). What a plain command prints is in the text
+(`tests/test_compare_plain_commands.py`); `!fancy`, which no file defines, keeps one here from
+being plain.
 """
 
 from __future__ import annotations
@@ -56,12 +58,14 @@ def said(items) -> list[str]:
 
 
 COUNTED = "We counted !total{} adults."
+#: A command that is not read as what it prints.
+ODD = "!newcommand{!total}{!fancy{412}}", "!newcommand{!total}{!fancy{421}}"
+SAID = "!total is defined as '!fancy{412}' in v1 and as '!fancy{421}' in v2"
 
 
 def test_a_section_that_uses_a_command_defined_otherwise_is_not_the_same(tmp_path: Path) -> None:
     """The two papers of the report: 412 and 421, in a command of the preamble alone."""
-    old, new = both(tmp_path, ("!newcommand{!total}{412}", COUNTED),
-                    ("!newcommand{!total}{421}", COUNTED))  # fmt: skip
+    old, new = both(tmp_path, *((one, COUNTED) for one in ODD))
     found = differences.sections(old, new)
     assert [(item.code, item.message) for item in found] == [
         ("section-command", tex("the section 'Results': the same words in both versions, but what "
@@ -81,13 +85,13 @@ def test_what_the_command_prints_in_each_version_is_a_fact_of_its_own(tmp_path: 
 def test_compare_prints_both_and_what_each_version_leaves_out(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    old = paper(tmp_path / "v1", "!newcommand{!total}{412}", COUNTED)
-    new = paper(tmp_path / "v2", "!newcommand{!total}{421}", COUNTED)
+    old, new = (paper(tmp_path / name, one, COUNTED)
+                for name, one in zip(("v1", "v2"), ODD, strict=True))  # fmt: skip
     report = render(compare(old, new))
-    assert tex("!total prints '412' in v1 and '421' in v2") in report
+    assert tex(SAID) in report
     assert "'Results': the same in both versions" not in report
-    assert re.search(r"v1: its text leaves out what 1 command .*total \('412'\)", report)
-    assert re.search(r"v2: its text leaves out what 1 command .*total \('421'\)", report)
+    for name, number in (("v1", 412), ("v2", 421)):
+        assert re.search(rf"{name}: its text leaves out what 1 command .*total .*{number}", report)
     assert main(["compare", str(old), str(new), "--json"]) == 0
     told = json.loads(capsys.readouterr().out)
     assert told["counts"]["commands_changed"] == 1
@@ -129,7 +133,8 @@ def test_each_way_a_definition_differs_is_said(
 ) -> None:
     one, two = both(tmp_path, (old, COUNTED), (new, COUNTED))
     assert said(differences.commands(one, two)) == [tex(fact)]
-    assert differences.sections(one, two)[0].code == "section-command"
+    read = "prints '4" in fact
+    assert differences.sections(one, two)[0].code == f"section-{'changed' if read else 'command'}"
 
 
 @pytest.mark.parametrize(
@@ -164,7 +169,7 @@ def test_a_mark_round_the_words_that_changed_is_no_change(tmp_path: Path) -> Non
 
 
 def test_another_command_in_the_place_of_one_is_not_the_same(tmp_path: Path) -> None:
-    both_defined = "!newcommand{!total}{412}!newcommand{!asked}{421}"
+    both_defined = "!newcommand{!total}{!fancy{412}}!newcommand{!asked}{!fancy{421}}"
     old, new = both(tmp_path, (both_defined, COUNTED),
                     (both_defined, "We counted !asked{} adults."))  # fmt: skip
     (results, _discussion) = differences.sections(old, new)
@@ -176,30 +181,29 @@ def test_another_command_in_the_place_of_one_is_not_the_same(tmp_path: Path) -> 
 
 
 def test_a_command_gone_from_a_sentence_is_said(tmp_path: Path) -> None:
-    old, new = both(tmp_path, ("!newcommand{!total}{412}", COUNTED),
-                    ("!newcommand{!total}{412}", "We counted adults."))  # fmt: skip
+    old, new = both(tmp_path, (ODD[0], COUNTED), (ODD[0], "We counted adults."))
     assert differences.sections(old, new)[0].message == tex(
         "the section 'Results': the same words in both versions, but not the same commands of the "
         "authors' own: !total in v1, none in v2")  # fmt: skip
 
 
 @pytest.mark.parametrize(
-    "body",
-    ["The ratio, $n = !total$, was high.", "The ratio was high.\n!begin{equation}\nn = !total\n"
-     "!end{equation}", "The ratio was high. !footnote{Of !total{} adults.}"],
+    ("body", "code"),
+    [("The ratio, $n = !total$, was high.", "section-command"),
+     ("The ratio was high.\n!begin{equation}\nn = !total\n!end{equation}", "section-command"),
+     ("The ratio was high. !footnote{Of !total{} adults.}", "section-changed")],
 )  # fmt: skip
-def test_one_in_a_formula_or_a_footnote_counts(tmp_path: Path, body: str) -> None:
+def test_one_in_a_formula_or_a_footnote_counts(tmp_path: Path, body: str, code: str) -> None:
     old, new = both(tmp_path, ("!newcommand{!total}{412}", body),
                     ("!newcommand{!total}{421}", body))  # fmt: skip
-    assert differences.sections(old, new)[0].code == "section-command"
+    assert differences.sections(old, new)[0].code == code
     assert said(differences.commands(old, new)) == [
         tex("!total prints '412' in v1 and '421' in v2")]  # fmt: skip
 
 
 def test_one_in_a_title_counts_for_its_section(tmp_path: Path) -> None:
     body = "All was well.\n!subsection{Adults: !total}\nThey were asked once."
-    old, new = both(tmp_path, ("!newcommand{!total}{412}", body),
-                    ("!newcommand{!total}{421}", body))  # fmt: skip
+    old, new = both(tmp_path, *((one, body) for one in ODD))
     assert [item.code for item in differences.sections(old, new)] == [
         "section-same", "section-command", "section-same"]  # fmt: skip
 
@@ -222,7 +226,7 @@ def test_one_in_a_file_that_is_input_and_in_a_package_of_the_authors_counts(
     (fact,) = differences.commands(old, new)
     assert (fact.message, fact.path.name) == (
         tex("!total prints '412' in v1 and '421' in v2"), "ours.sty")
-    assert differences.sections(old, new)[0].code == "section-command"
+    assert differences.sections(old, new)[0].code == "section-changed"
 
 
 TABLE = ("!begin{table}!caption{Adults, !total{} in all}\n!begin{tabular}{ll}\nSite & n !!\n"
@@ -231,8 +235,7 @@ TABLE = ("!begin{table}!caption{Adults, !total{} in all}\n!begin{tabular}{ll}\nS
 
 def test_a_table_and_a_caption_that_use_one_are_not_the_same(tmp_path: Path) -> None:
     def pair(body: str):
-        return both(tmp_path, ("!newcommand{!total}{412}", body),
-                    ("!newcommand{!total}{421}", body))  # fmt: skip
+        return both(tmp_path, *((one, body) for one in ODD))
 
     (found,) = differences.tables(*pair(TABLE.replace("CELL", "!total").replace("!total{}", "9")))
     assert (found.code, found.message) == (
@@ -265,7 +268,7 @@ def test_another_command_in_a_cell_is_told_cell_by_cell(
     """Named where nothing else tells two cells apart; where the cells read otherwise, they are
     said as they read."""
     table = TABLE.replace("!total{}", "9").replace("All & CELL", "ROW & CELL")
-    preamble = "!newcommand{!total}{412}!newcommand{!asked}{500}"
+    preamble = ODD[0] + "!newcommand{!asked}{!fancy{500}}"
     old, new = both(tmp_path, *((preamble, table.replace("ROW", row).replace("CELL", cell))
                                 for row, cell in (was, now)))  # fmt: skip
     (found,) = differences.tables(old, new)
@@ -282,7 +285,7 @@ def test_a_caption_in_other_capitals_is_still_the_same(tmp_path: Path, command: 
 
 
 def test_another_command_in_a_caption_is_told_by_its_name(tmp_path: Path) -> None:
-    preamble = "!newcommand{!total}{412}!newcommand{!asked}{500}"
+    preamble = ODD[0] + "!newcommand{!asked}{!fancy{500}}"
     figure = "!begin{figure}!includegraphics{a}!caption{The WHICH{} adults}!end{figure}"
     old, new = both(tmp_path, *((preamble, figure.replace("WHICH", one))
                                 for one in ("!total", "!asked")))  # fmt: skip
@@ -319,16 +322,25 @@ def test_a_displayed_formula_that_changed_is_not_the_same(tmp_path: Path) -> Non
 
 
 CI = "!newcommand{!ci}[2]{(95!% CI #1 to #2)}"
+#: One that is not read as what it prints, since it turns its arguments round.
+TURNED = "!newcommand{!ci}[2]{(from #2 down to #1)}"
 
 
 def test_two_arguments_are_never_one_number(tmp_path: Path) -> None:
     body = "The ratio was 1.42 !ci{1.10}{1.83}, and !other{3} {4} or !other[5]{6}."
-    version = read_version(paper(tmp_path, CI, body))
+    version = read_version(paper(tmp_path, TURNED, body))
     assert "1.42 1.10 1.83, and 3 4" in " ".join(version.text.split())
     assert "1.101.83" not in version.text
-    (table,) = read_version(paper(tmp_path / "t", CI, TABLE.replace(
+    (table,) = read_version(paper(tmp_path / "t", TURNED, TABLE.replace(
         "CELL", "!ci{1.10}{1.83}").replace("!total{} ", ""))).tables  # fmt: skip
     assert table.rows[1] == ("All", "1.10 1.83")
+
+
+@pytest.mark.parametrize("gap", [" ", "\n", "%\n", "  % the upper bound\n  "], ids=ascii)
+def test_two_arguments_on_two_lines_are_never_one_number(tmp_path: Path, gap: str) -> None:
+    body = f"The ratio was 1.42 !ci{{1.10}}{gap}{{1.83}}, and !other{{3}}{gap}{{4}}."
+    version = read_version(paper(tmp_path, TURNED, body))
+    assert "1.42 1.10 1.83, and 3 4." in " ".join(version.text.split())
 
 
 def test_arguments_a_command_sets_side_by_side_stay_one_number(tmp_path: Path) -> None:
@@ -338,13 +350,13 @@ def test_arguments_a_command_sets_side_by_side_stay_one_number(tmp_path: Path) -
 
 
 def test_a_number_before_a_command_is_not_run_into_its_argument(tmp_path: Path) -> None:
-    version = read_version(paper(tmp_path, CI, "The ratio was 1.42!ci{1.10}{1.83}."))
+    version = read_version(paper(tmp_path, TURNED, "The ratio was 1.42!ci{1.10}{1.83}."))
     assert "1.42 1.10 1.83" in " ".join(version.text.split())
 
 
 def test_a_command_between_brackets_makes_no_word_of_its_own(tmp_path: Path) -> None:
     """Each section's words are counted and told: "(!total)" is one, as it prints."""
-    version = read_version(paper(tmp_path, "!newcommand{!total}{412}", "All (!total) replied."))
+    version = read_version(paper(tmp_path, ODD[0], "All (!total) replied."))
     assert "All () replied." in version.text
 
 
@@ -362,7 +374,7 @@ def test_what_the_journal_received_is_read_as_before(tmp_path: Path) -> None:
 
 
 def test_a_model_is_given_the_command_s_name_where_it_prints(tmp_path: Path) -> None:
-    path = paper(tmp_path, CI + "!newcommand{!total}{412}!newcommand{!rev}[1]{!emph{#1}}",
+    path = paper(tmp_path, TURNED + ODD[0] + "!newcommand{!rev}[1]{!emph{#1}}",
                  COUNTED + " The ratio was !rev{1.42} !ci{1.10}{1.83}.\n" + TABLE.replace(
                      "CELL", "!total"))  # fmt: skip
     read = read_for_a_model(path)
@@ -372,7 +384,7 @@ def test_a_model_is_given_the_command_s_name_where_it_prints(tmp_path: Path) -> 
     assert tex("We counted !total adults.") in " ".join(read.sections[0].body.split())
     assert read.notes == (tex(
         "its text leaves out what 2 commands of the authors' own print, and gives their names: "
-        "!total ('412') and !ci ('(95% CI #1 to #2)')"),)  # fmt: skip
+        "!total ('!fancy{412}') and !ci ('(from #2 down to #1)')"),)  # fmt: skip
 
 
 def test_one_that_another_uses_no_longer_is_not_said_to_have_changed(tmp_path: Path) -> None:
@@ -392,7 +404,7 @@ def test_very_many_commands_are_set_side_by_side_in_a_moment(tmp_path: Path) -> 
     chain = "".join(f"!newcommand{{!{name}}}{{!{before}{{}} a}}"
                     for before, name in itertools.pairwise(names))  # fmt: skip
     body = " ".join(f"We had !{name}{{}} there." for name in names)
-    old, new = both(tmp_path, *((f"!newcommand{{!{names[0]}}}{{{each}}}{chain}", body)
+    old, new = both(tmp_path, *((f"!newcommand{{!{names[0]}}}{{!fancy{{{each}}}}}{chain}", body)
                                 for each in (1, 2)))  # fmt: skip
     looked_through = []
     each_within = Commands.within
@@ -407,7 +419,8 @@ def test_very_many_commands_are_set_side_by_side_in_a_moment(tmp_path: Path) -> 
         facts = differences.commands(old, new)
     assert section.message.count("!".replace("!", chr(92))) == 12
     assert section.message.endswith("and 388 more stand for in it is not the same")
-    assert facts[0].message == tex(f"!{names[0]} prints '1' in v1 and '2' in v2")
+    assert facts[0].message == tex(
+        f"!{names[0]} is defined as '!fancy{{1}}' in v1 and as '!fancy{{2}}' in v2")
     # Once in each version to know who uses whom, for the sections and for the facts, and once
     # more in each to name them: a few times each, and never once for each that stands over it.
     assert len(looked_through) <= 6 * len(names)
@@ -415,7 +428,7 @@ def test_very_many_commands_are_set_side_by_side_in_a_moment(tmp_path: Path) -> 
 
 def test_many_commands_are_counted_and_the_first_named(tmp_path: Path) -> None:
     names = [f"!x{chr(97 + at)}" for at in range(15)]
-    preamble = "".join(f"!newcommand{{{one}}}{{{at}1}}" for at, one in enumerate(names))
+    preamble = "".join(f"!newcommand{{{one}}}{{!fancy{{{at}1}}}}" for at, one in enumerate(names))
     path = paper(tmp_path, preamble, "Of these, " + ", ".join(f"{one}{{}}" for one in names) + ".")
     version = read_version(path)
     note = left_out_said(version.left_out, version.commands)
@@ -428,17 +441,18 @@ def test_many_commands_are_counted_and_the_first_named(tmp_path: Path) -> None:
 def test_the_start_of_a_report_says_what_changed_and_what_was_left_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for version, each in (("v1", "412"), ("v2", "421"), ("v3", "421")):
-        paper(tmp_path / version, f"!newcommand{{!total}}{{{each}}}", COUNTED)
+    for version, each in (("v1", ODD[0]), ("v2", ODD[1]), ("v3", ODD[1])):
+        paper(tmp_path / version, each, COUNTED)
     monkeypatch.chdir(tmp_path)
     for old, name in (("v1", "one.md"), ("v3", "two.md")):
         assert main(["compare", f"{old}/main.tex", "v2/main.tex", "--report-draft", name]) == 0
     capsys.readouterr()
     one, two = ((tmp_path / name).read_text(encoding="utf-8") for name in ("one.md", "two.md"))
-    assert tex("!total prints '412' in v1 and '421' in v2") in one
+    assert tex(SAID) in one
     assert tex("what !total stands for in it is not the same") in one
-    left = tex("its text leaves out what 1 command of the authors' own prints: !total ('{}').")
-    assert f"v1: {left.format(412)}" in one and f"v2: {left.format(421)}" in one
+    for name, number in (("v1", 412), ("v2", 421)):
+        assert tex(f"{name}: its text leaves out what 1 command of the authors' own prints: !total "
+                   f"('!fancy{{{number}}}').") in one
     assert "Commands of the authors' own: 1 in v1 and 1 in v2 read, and it reported nothing." in two
 
 
@@ -456,7 +470,7 @@ def test_the_start_of_a_report_says_what_changed_and_what_was_left_out(
 def test_what_a_comment_names_is_not_said_to_be_the_same(
     tmp_path: Path, name: str, old: str, new: str, words: str
 ) -> None:
-    one, two = both(tmp_path, *((f"!newcommand{{!total}}{{{each}}}",
+    one, two = both(tmp_path, *((f"!newcommand{{!total}}{{!fancy{{{each}}}}}",
                                  f"{COUNTED}\n{TABLE}") for each in (old, new)))  # fmt: skip
     assert letters.status(name, one, two) == tex(words)
 
@@ -465,9 +479,9 @@ def test_what_a_comment_names_is_not_said_to_be_the_same(
 
 
 def test_a_number_moved_into_a_command_reads_as_gone(tmp_path: Path) -> None:
-    """v1 types the number and v2 prints it by a command: the text of v2 has no 412."""
-    old, new = both(tmp_path, ("", "We counted 412 adults."),
-                    ("!newcommand{!total}{412}", COUNTED))  # fmt: skip
+    """v1 types the number and v2 prints it by a command that is not read: the text of v2 has no
+    412."""
+    old, new = both(tmp_path, ("", "We counted 412 adults."), (ODD[0], COUNTED))
     (gone,) = differences.numbers(old, new)
     assert gone.message == "'412' is gone: it stood on line 5 of v1"
     assert new.left_out == ("total",)
@@ -525,8 +539,8 @@ def test_an_ordinary_revision_that_prints_the_same_is_the_same(
 
 
 @pytest.mark.parametrize(("old", "new", "fact"), [
-    ("!newcommand{!total}{!#1}", "!newcommand{!total}{!#2}",
-     "!total prints '!#1' in v1 and '!#2' in v2"),
+    ("!newcommand{!total}{!fancy{!#1}}", "!newcommand{!total}{!fancy{!#2}}",
+     "!total is defined as '!fancy{!#1}' in v1 and as '!fancy{!#2}' in v2"),
     ("!newcommand{!total}{10!textsuperscript{3}}", "!newcommand{!total}{103}",
      "!total is defined as '10!textsuperscript{3}' in v1 and prints '103' in v2"),
     (TWICE, TWICE + "!renewcommand{!total}{412}",
@@ -545,7 +559,9 @@ def test_a_change_is_said_once_and_as_it_is(
     old: str, new: str, fact: str, tmp_path: Path
 ) -> None:
     code, facts = of_the_results(tmp_path, (old, COUNTED), (new, COUNTED))
-    assert (code, facts) == ("section-command", [tex(fact)])
+    # What v2 prints is a number in its text, which v1 has not.
+    assert (code, facts) == ("section-changed" if "prints" in fact else "section-command",
+                             [tex(fact)])
 
 
 @pytest.mark.parametrize(("old", "new"), [
@@ -691,11 +707,14 @@ def test_a_command_moved_past_a_formula_is_told(tmp_path: Path) -> None:
 STARS = "!newcommand{!sig}{ONE}!newcommand{!sigg}{TWO}"
 
 
-@pytest.mark.parametrize(("one", "two"), [
-    ("*", "**"), ("!textsuperscript{*}", "!textsuperscript{**}"), ("$^{*}$", "$^{**}$"),
-    ("*", "!dag"), ("`a'", "'a'"),
+@pytest.mark.parametrize(("one", "two", "cells"), [
+    ("*", "**", ("1.42*", "1.42**")), ("$^{*}$", "$^{**}$", ("1.42^*", "1.42^**")),
+    ("*", "!dag", ("1.42*", "1.42 !sigg")),
+    ("!textsuperscript{*}", "!textsuperscript{**}", ("1.42 !sig", "1.42 !sigg")),
 ])  # fmt: skip
-def test_the_stars_of_two_commands_are_told_apart(one: str, two: str, tmp_path: Path) -> None:
+def test_the_stars_of_two_commands_are_told_apart(
+    one: str, two: str, cells: tuple[str, str], tmp_path: Path
+) -> None:
     """A text is compared without its `*`, which are Markdown's in most of what is read. What a
     command prints is not: a regression table gives its significance so."""
     defined = STARS.replace("ONE", one).replace("TWO", two)
@@ -707,7 +726,7 @@ def test_the_stars_of_two_commands_are_told_apart(one: str, two: str, tmp_path: 
     assert section.code == "section-command"
     assert section.message.endswith(tex("!sig in v1, !sigg in v2"))
     table = "\n".join(said(differences.tables(old, new)))
-    assert tex("'1.42 !sig' in v1, '1.42 !sigg' in v2") in table
+    assert tex("'{}' in v1, '{}' in v2".format(*cells)) in table
 
 
 def test_a_star_that_is_typed_in_place_of_its_command_is_no_change(tmp_path: Path) -> None:
@@ -794,7 +813,7 @@ def test_a_formula_stands_elsewhere_only_where_it_moved(
     old: str, new: str, moved: bool, tmp_path: Path
 ) -> None:
     formula = "\n![ r = 1.42 !]\n"
-    defined = "!newcommand{!total}{412}!newcommand{!all}{421}"
+    defined = ODD[0] + "!newcommand{!all}{!fancy{421}}"
     was, now = both(tmp_path, *((defined, one.replace("FORMULA", formula)) for one in (old, new)))
     section = differences.sections(was, now)[0]
     assert section.code == "section-command"

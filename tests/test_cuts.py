@@ -138,10 +138,11 @@ def test_compare_prints_no_key(folder: Path, capsys, cause: str, key: str) -> No
 def test_compare_prints_no_key_of_a_command_it_quotes_short(
         folder: Path, capsys, words: int, key: str) -> None:
     """What an author's own command stands for is quoted to a length, one among the versions and
-    another where it changed. A text so cut still knows what it was."""
+    another where it changed. A text so cut still knows what it was. The mark of a footnote keeps
+    the command from being read as its words, which are then the text's (Known gaps)."""
     stands = "word " * words + key
     for version, one in (("v1", "412"), ("v2", stands)):
-        lines = (r"\documentclass{article}", rf"\newcommand{{\total}}{{{one}}}",
+        lines = (r"\documentclass{article}", rf"\newcommand{{\total}}{{{one}\footnotemark}}",
                  r"\begin{document}", r"\section{Results}", r"We counted \total{} adults.",
                  r"\end{document}")  # fmt: skip
         (folder / f"{version}.tex").write_text("\n".join(lines), encoding="utf-8")

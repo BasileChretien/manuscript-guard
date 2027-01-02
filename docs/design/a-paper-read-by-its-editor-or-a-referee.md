@@ -256,7 +256,8 @@ that reads a paper on the person's computer was given "We counted adults".
 Three ways were weighed. To print what each definition gives, in every view, changes what every
 rule reads, and is not exact for each: it is a change of its own, measured on the corpus. To put
 the command's name in the compared text would make `\total` a word of the authors', which a letter
-never quotes. So the text stays as it was, and beside it each section, table and caption is kept
+never quotes. So the text stays as it was (a plain command is read since: the next section), and
+beside it each section, table and caption is kept
 with a mark where a command or a displayed formula stands (`comparing.commands`). Two that read the
 same are the same only where what the marks stand for is the same too, in the same order.
 
@@ -293,3 +294,59 @@ by a space: `\ci{1.10}{1.83}` read "1.101.83". The model is given the command's 
 stands, since "We counted adults" looks like the authors' fault, and is told what it stands for.
 What the journal received (`respond --sent`) is read as before: a revision is held to it sentence
 by sentence, and one that reads otherwise would be taken for a new one.
+
+## A plain command is read as what it prints (2027-01-03)
+
+A number that the authors typed in v1 and printed by a command in v2 read as gone, a letter that
+quoted it quoted words v2 did not have, and a change in a command was a fact beside the text and
+not one of its numbers. A model was given "We counted \total adults" and a note. Where what a
+command prints is exact, it now stands in the text, for `compare` and for that model
+(`comparing.plain`). `\total{}` is 412, and `\ci{1.10}{1.83}` is "(95% CI 1.10 to 1.83)". Any other
+keeps its name, as before.
+
+**Who reads it so.** The gates, `audit`, and the copy of what the journal received read a paper as
+they did. The first plan was the printed text itself, for every reader. It was built and taken out.
+A project keeps what it was given there: the sentence a passage was recorded for (G7), the copy a
+round was opened from, the quotations of a letter. Each would read otherwise on the day of the
+update, with no word of the paper changed, and be told as stale. `compare` and a model's reading
+keep nothing.
+
+**What is exact.** A command is read where all of this holds:
+
+- The paper's own files define it, once, or each time alike.
+- Each argument stands in braces, and prints once and in order. The words of an argument are then
+  the paper's own where they are typed, with their line, and only what stands between is put in.
+- What is left of its body is text, inline maths, other such commands, and the few of LaTeX's that
+  print their argument, a sign or nothing. A result bound to the analysis, `\mg{...}`, is not: its
+  value is not in the file. Nor is one that goes through more than sixty others, so that two that
+  double each other cannot fill the memory.
+- No hyphen or quotation mark of it touches another. TeX makes one dash of two.
+- It stands in no formula and in no unit. A formula is compared and given as it is typed, and a unit
+  is left out of the text.
+- No line ends between it and what follows, unless a space prints there. TeX joins the two lines
+  ("\total" and "adults" on the next make "412adults"), and each line of the text has to keep its
+  place in the file.
+
+**Spaces are TeX's.** The space after a command's name does not print: "\total adults" is
+"412adults" on the page, and is given so, since the fault is the paper's. `\xspace` at the end of a
+body puts a space where a word follows, by the package's own list. Where another of the paper's own
+commands follows, the package looks at what that one prints: "\drug\com" is "warfarin, and" for a
+`\com` that is ", and". A space that ends a body prints.
+
+**What is compared.** The words a plain command prints are the text's, so they are compared as any
+others, and the same words typed are the same. Its name is kept beside them: the change of a
+definition is said once, by name, under the commands, whether its words are read or not. What a
+command prints that is a sign alone, the stars of a level of significance, is compared beside the
+text too, since a quotation is compared without its `*`.
+
+**In a caption and a cell.** The reader gives these more as they are typed than it does a sentence:
+"95\% of 1--2" keeps its backslash and its hyphens, and the accent of a name in a cell is lost.
+Findings are keyed by that reading, so it stays. In a cell a plain command is read the same way, so
+that the same words typed are the same. A caption is compared a second time by what it prints, each
+of its commands followed to the end, and two that print the same are the same, however each was
+typed. Where that is not known, as in a caption with a footnote's mark, it is compared as it is
+read.
+
+It was held to the page. 1,964 uses of 60 bodies were set by pdflatex and read back: of the 1,605
+that are read, all but four are the page's to the letter. Those four are spaces inside a formula,
+which the reader gives so when they are typed.

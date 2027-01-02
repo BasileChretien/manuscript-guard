@@ -35663,7 +35663,8 @@ def telephones_and_results(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, b
 _OWN_COMMANDS = ("total", "asked", "nmen", "cohortsize", "reply", "followup", "ourdrug", "mainhr",
                  "siteslost", "ciOf", "newtext", "sizer", "inner", "unusedone", "arms", "wardbeds",
                  "doseunit", "allseen", "onestar", "twostars", "vecof", "meanvec", "thestate",
-                 "lastcount")  # fmt: skip
+                 "lastcount", "turnedci", "firstof", "secondof", "seenagain", "allthree",
+                 "drugname", "olderones", "ofthem", "nights")  # fmt: skip
 #: What a revision puts round its new words, which changes none of them, and what of it a formula
 #: can hold.
 _MARKS_OF_A_REVISION = (
@@ -35698,16 +35699,16 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
     leaves out; and `pairs`, the numbers that stand side by side as two arguments.
 
     Every example holds one of each: a command that prints another number in v2, one defined
-    otherwise that prints the same, one of two arguments whose words changed, one that prints its
-    arguments and no more, the colour round a revision's words, one that uses another that
-    changed, one whose body is not read exactly, one that sizes a picture, one that nothing uses,
-    one that another takes the place of, one that has another name and prints the same, one that
-    is defined again further on, one defined again after a file that holds its first definition,
-    one in the unit of a number, and the stars of one level of significance for another's; a
-    displayed formula that changed, one typed with other spaces and one with a colour taken off,
-    one that stays beside a command that does not, one whose bold letter is a command, by that
-    name, by another and plain, and one that uses a command made bold; and a section with no
-    command, the same and changed."""
+    otherwise that prints the same, one of two arguments whose words changed, one that turns its
+    arguments round, one that prints its arguments and no more, the colour round a revision's
+    words, one that uses another that changed, one whose body is not read exactly, one that sizes
+    a picture, one that nothing uses, one that another takes the place of, read or not, one that
+    has another name and prints the same, one that is defined again further on, one defined again
+    after a file that holds its first definition, one in the unit of a number, and the stars of
+    one level of significance for another's; a displayed formula that changed, one typed with
+    other spaces and one with a colour taken off, one that stays beside a command that does not,
+    one whose bold letter is a command, by that name, by another and plain, and one that uses a
+    command made bold; and a section with no command, the same and changed."""
     names = iter(draw(st.permutations(_OWN_COMMANDS)))
     numbers = iter(draw(st.lists(st.integers(1000, 9999), min_size=60, max_size=60, unique=True)))
     preambles: list[list[str]] = [[], []]
@@ -35732,19 +35733,22 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
     # It prints another number.
     name, (was, now) = next(names), two()
     defines(_DEFINES_ONE, name, was, now)
-    section("section-command", sentence(f"\\{name}{{}}"))
+    section("section-changed", sentence(f"\\{name}{{}}"))
     changed.add(name)
-    left_out.add(name)
     # It is defined otherwise, and prints the same.
     name, (was, _now) = next(names), two()
     defines(_DEFINES_ONE, name, was, draw(st.sampled_from((
         f"\\textbf{{{was}}}", f"{was}\\xspace", f"{{\\color{{red}}{was}}}"))))  # fmt: skip
     section("section-same", sentence(f"\\{name}{{}}"))
-    left_out.add(name)
     # It puts other words round its arguments.
     name, (was, now), (low, high) = next(names), two(), two()
     defines(_DEFINES_TWO, name, f"({was} CI #1 to #2)", f"({now} CI #1 to #2)")
-    gap = draw(st.sampled_from(("", " ")))
+    gap = draw(st.sampled_from(("", " ", "%\n  ", " % the upper bound\n")))
+    section("section-changed", sentence(f"\\{name}{{{low}}}{gap}{{{high}}}"))
+    changed.add(name)
+    # It turns them round too, so that it is not read.
+    name, (was, now), (low, high) = next(names), two(), two()
+    defines(_DEFINES_TWO, name, f"({was} CI #2 to #1)", f"({now} CI #2 to #1)")
     section("section-command", sentence(f"\\{name}{{{low}}}{gap}{{{high}}}"))
     pairs.append((low, high))
     changed.add(name)
@@ -35777,21 +35781,22 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
     # Nothing uses it.
     name, (was, now) = next(names), two()
     defines(_DEFINES_ONE, name, was, now)
-    # Another stands in its place.
-    name, other, (was, now) = next(names), next(names), two()
-    defines(_DEFINES_ONE, name, was, was)
-    defines(_DEFINES_ONE, other, now, now)
-    # A displayed formula after it stays where it is.
-    said = f"{sentence(f'{chr(92)}{name}{{}}')}\n\\[ q = {next(numbers)} \\]\nAs said."
-    section("section-command", said, said.replace(f"\\{name}", f"\\{other}"))
-    replaced = [(name, other)]
+    # Another stands in its place, and a displayed formula after it stays where it is.
+    replaced = []
+    for code, body in (("section-changed", "{at}"), ("section-command", "\\num{{{at}}}")):
+        name, other, numbered = next(names), next(names), two()
+        for one, at in zip((name, other), numbered, strict=True):
+            defines(_DEFINES_ONE, one, *[body.format(at=at)] * 2)
+        said = f"{sentence(f'{chr(92)}{name}{{}}')}\n\\[ q = {next(numbers)} \\]\nAs said."
+        section(code, said, said.replace(f"\\{name}", f"\\{other}"))
+    replaced.append((name, other))
     # The stars of another level of significance, each a command's in both versions.
     name, other, stars = next(names), next(names), draw(st.sampled_from(_STARRED))
     for one, body in zip((name, other), stars, strict=True):
         defines(_DEFINES_ONE, one, body, body)
     said = f"The ratio was {next(numbers)}\\{name}{{}} in all."
     section("section-command", said, said.replace(f"\\{name}", f"\\{other}"))
-    replaced.append((name, other))
+    replaced += [(name, other)] * ("\\" in stars[0])
     # It has another name, and prints the same, read exactly or not.
     name, other, (was, _now) = next(names), next(names), two()
     body = draw(st.sampled_from((was, f"\\num{{{was}}}")))
@@ -35799,7 +35804,7 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
         lines.append(draw(st.sampled_from(_DEFINES_ONE)).format(name=one, body=body))
     said = sentence(f"\\{name}{{}}")
     section("section-same", said, said.replace(f"\\{name}", f"\\{other}"))
-    replaced.append((name, other))
+    replaced += [(name, other)] * ("\\" in body)
     # It is defined again further on, and in one version once more, as it was at first.
     name, (was, now) = next(names), two()
     again = [f"\\newcommand{{\\{name}}}{{{was}}}", f"\\renewcommand{{\\{name}}}{{{now}}}"]
@@ -35818,7 +35823,8 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
     left_out.add(name)
     # It is the unit of a number.
     name, (was, _now) = next(names), two()
-    defines(_DEFINES_ONE, name, *draw(st.permutations(("\\milli\\gram", "\\micro\\gram"))))
+    defines(_DEFINES_ONE, name, *draw(st.permutations(draw(st.sampled_from((
+        ("\\milli\\gram", "\\micro\\gram"), ("mg", "g")))))))  # fmt: skip
     unit = draw(st.sampled_from(("\\SI{{{at}}}{{\\{name}}}", "\\qty{{{at}}}{{\\{name}}}",
                                  "{at}~\\si{{\\{name}}}")))  # fmt: skip
     section("section-command", sentence(unit.format(at=was, name=name)))
@@ -35869,3 +35875,79 @@ def latex_two_versions(draw: st.DrawFn) -> tuple[list[dict[str, str]], dict[str,
         "codes": {title: code for title, code, _was, _now in sections}, "changed": changed,
         "left_out": [left_out | set(one) for one in zip(*replaced, strict=True)], "pairs": pairs,
     }
+
+
+#: What a plain command of the authors' own prints, `N` a number, and what one of arguments does.
+_PLAIN_BODIES = ("N", "\\textbf{N}", "M\\'elanie", "N\\%", "4\\,000", "a~few", "\\# 1", "1--2",
+                 "$r = N$", "(about N)", "N ", " or N", "N*", "\\&~N", "all INNER{} of N",
+                 "N--N\\xspace", "$N$\\xspace")  # fmt: skip
+_PLAIN_ROUND = ("(95\\% CI #1 to #2)", "#1--#2", "#1\\,mg", " of #1", "$p = #1$",
+                "\\textit{#1} and \\textbf{#2}", "#1 (#2)", "\\emph{N in #1}: #2")  # fmt: skip
+#: Where a sentence, a line, a list, a title or a quotation has one.
+_PLAIN_IN = (*(one.replace("{{", "{").replace("}}", "}").replace("{use}", "USE")
+               for one in _PRINTED_IN),
+             "USE was the first.", "\\begin{itemize}\\item USE in all\\end{itemize}",
+             "\\subsection{On USE here}\nSo it was.", "It was ``USE'' again.",
+             "It was so\\footnote{USE of them.} then.", "It was (USE, in all).")  # fmt: skip
+#: A table and a figure, whose captions and whose cell have one.
+_PLAIN_FLOATS = ("\\begin{table}\\caption{Of USE adults}\\begin{tabular}{ll}Arm & Adults\\\\ "
+                 "First & USE\\\\\\end{tabular}\\end{table}",
+                 "\\begin{figure}\\includegraphics{a}\\caption{Of USE adults}\\end{figure}")
+
+
+@st.composite
+def latex_plain_commands(draw: st.DrawFn) -> list[dict[str, str]]:
+    """A paper, its `main.tex` alone, that prints some of its words by plain commands of its
+    authors', and the same with those words typed in the place of each use: `LaTeX` prints the two
+    alike. Every example holds one of each of `_PLAIN_BODIES` and of `_PLAIN_ROUND`, in a place of
+    `_PLAIN_IN`, each of them in turn, and in a float of `_PLAIN_FLOATS`, in turn too; and a name
+    that xspace ends."""
+    names = iter(draw(st.permutations(_OWN_COMMANDS)))
+    numbers = iter(draw(st.lists(st.integers(1000, 9999), min_size=120, max_size=120,
+                                 unique=True)))  # fmt: skip
+    places = iter(draw(st.permutations(_PLAIN_IN)) * 3)
+    inner, held = next(names), str(next(numbers))
+    preamble, sections = [f"\\newcommand{{\\{inner}}}{{{held}}}"], []
+
+    def filled_in(body: str) -> str:
+        return re.sub(r"\bN\b", lambda _one: str(next(numbers)), body)
+
+    def typed(body: str, *given: str) -> str:
+        body = body.replace("INNER", held).replace("\\xspace", "")
+        return re.sub("#([12])", lambda one: given[int(one[1]) - 1], body)
+
+    def add(body: str, place: str) -> None:
+        name, body = next(names), filled_in(body)
+        takes = len(set(re.findall("#[12]", body)))
+        ways = {0: _DEFINES_ONE, 1: ("\\newcommand{{\\{name}}}[1]{{{body}}}",), 2: _DEFINES_TWO}
+        preamble.append(draw(st.sampled_from(ways[takes])).format(
+            name=name, body=body.replace("INNER", f"\\{inner}")))  # fmt: skip
+        words = ("N",) if "$" in body else ("N", "\\textit{N}", "INNER{}")
+        given = [filled_in(draw(st.sampled_from(words))) for _ in range(takes)]
+        # A line's end between two arguments stands where a space prints, or the command is named.
+        gaps = [draw(st.sampled_from(("", " ", *("\n", "%\n  ") * (" CI " in body))))
+                for _ in given]  # fmt: skip
+        use = f"\\{name}" + "".join(f"{gap}{{{one.replace('INNER', chr(92) + inner)}}}"
+                                    for gap, one in zip(gaps, given, strict=True))  # fmt: skip
+        words = typed(body, *(typed(one) for one in given))
+        if not takes:  # what ends the name of one that takes nothing
+            after = draw(st.sampled_from(("{}", "{USE}", "\\ ")))
+            use, words = ((one + after if "USE" not in after else f"{{{one}}}")
+                          for one in (use, words))  # fmt: skip
+        title = f"{draw(st.sampled_from(FILLER))} {len(sections) + 1}"
+        place += "\n\n" + _PLAIN_FLOATS[len(sections) % 2]
+        sections.append([f"\\section{{{title}}}\n" + place.replace("USE", one)
+                         for one in (use, words)])  # fmt: skip
+
+    for body in draw(st.permutations((*_PLAIN_BODIES, *_PLAIN_ROUND))):
+        add(body, next(places))
+    add("\\# 1", "USE was the first.")  # which Markdown would read as a heading
+    add("$\\Sigma = N$\\xspace", "It was USE again.")  # a title typed loses its symbols
+    name = next(names)
+    preamble.append(f"\\newcommand{{\\{name}}}{{warfarin\\xspace}}")
+    sections.append([f"\\section{{Drugs}}\nOn {first} daily, {second} or {second}{{}}s ({second})."
+                     for first, second in ((f"\\{name}", f"\\{name}"), ("warfarin", "warfarin"))])
+    order = draw(st.permutations(range(len(sections))))
+    return [{"main.tex": "\\documentclass{article}\n" + "\n".join(lines)
+             + "\n\\begin{document}\n" + "\n\n".join(sections[k][at] for k in order)
+             + "\n\\end{document}\n"} for at, lines in enumerate((preamble, []))]  # fmt: skip

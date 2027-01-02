@@ -35,32 +35,21 @@ remit is to find the reason to reject, and a **desk editor** judging triage. Tak
 what the paper needs and add what it needs that is not there.
 
 Some remits are worth a reader of their own, whatever the field. Before writing the panel,
-read [references/remits.md](references/remits.md), which gives each one's remit and route:
+read [references/remits.md](references/remits.md), which says when each is worth a reader, what
+that reader is given and asked, and by which route it is read:
 
-- **contradiction**, on most papers: where the Methods say one thing and the Limitations, the
-  Discussion or the registration another, which no reader of one section notices;
-- **the communities the paper draws on**: a reader for each field whose methods, data or
-  comparisons it uses, and for the people whose work it says it improves on, asked apart
-  whether the paper is right and whether it is new;
-- **the abstract alone**: a reader sent only the title and abstract, who says what they
-  conclude, whether the caveat that would change that conclusion is there, and which words
-  they could not understand from the abstract alone; route A only;
-- **a reader new to the paper**, on every paper: whether someone of the field who has not
-  seen it can follow it, each term defined at first use and used in one sense, each result
-  the Discussion interprets reported in the Results;
-- **statistics for a reader without statistical training**: whether each method has a plain
-  gloss where it first appears and each number says what it is, a range labelled, a test the
-  Results use named in the Methods;
-- **the displays alone**: a reader sent only the tables and the rendered figures with their
-  captions, legends and notes, who says what each shows and what it leaves undefined; then
-  each display's conclusion is set beside the text's headline; route A only;
-- **interpretation**, when `check` notes `interpretation-sentences`: a reader sent the
-  sentences of the Results and the Discussion that claim and rest on neither a result nor a
-  citation, which `manuscript-guard explain <file>` lists, and asked whether each follows from
-  the results the paper reports;
+- **contradiction**, on most papers, between the Methods and the Limitations, the Discussion or
+  the registration;
+- **the communities the paper draws on**, each asked apart whether the paper is right and
+  whether it is new;
+- **the abstract alone**, route A only;
+- **a reader new to the paper**, on every paper;
+- **statistics for a reader without statistical training**, where the paper has a test, an
+  interval, a model or a correction;
+- **the displays alone**, on every paper with a table or a figure, route A only;
+- **interpretation**, when `check` notes `interpretation-sentences`;
 - **earlier outputs**, for a paper with an abstract or an article on the same data before it;
-- **citation support**, for a paper that rests on its references: whether each cited work
-  says what the sentence citing it says; route A only.
+- **citation support**, for a paper that rests on its references, route A only.
 
 Write the panel to `review/panel-<n>.yaml`, including *why* each reviewer is on it. Two
 reviewers with the same remit are one reviewer.

@@ -859,8 +859,11 @@ and ask again.
    text says was followed and paper.yaml leaves out, for one. Show a guideline's `licence` with its
    items: some may not be passed on.
 2. A list that is `not-retrieved` is not here yet. With `can_fetch`, `fetch` and then `transcribe`,
-   each with `{"guideline": "<name>"}`, get it from its publisher and read it: `fetch` is a
-   `sends`, so ask first. Without, there is no recipe for it, and a person has to write one.
+   each with `{"guideline": "<name>"}`, get it and read it: `fetch` is a `sends`, so ask first. Say
+   which site is asked, by `download_url` (it can be an open archive and not the publisher), and
+   show its `licence`: of a list that is not here, both are as its recipe has them. Where the
+   download fails, `fetch` prints the name under which it looks for a file that a person saves.
+   Without `can_fetch`, there is no recipe for it, and a person has to write one.
 3. `checklist` with `{"guideline": "<name>", "item": "<id>", "quote": "<words>", "agreed":
    "<fingerprint>", "json": true}` writes the words that a person selected in the paper, as it is
    saved, for the answer to that item, with the place they stand in; with `not_applicable` in the

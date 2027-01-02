@@ -37,6 +37,7 @@ from manuscript_guard.gates.design_review import (
     design_record_path,
     design_root,
 )
+from manuscript_guard.gates.panel_names import panel_elsewhere
 from manuscript_guard.gates.review import (
     panel_path,
     panels,
@@ -440,6 +441,9 @@ def make_plan(
         raise PlanError("rounds are numbered from 1")
     path = design_panel_path(project, number) if design else panel_path(project, number)
     exists = path.exists()
+    elsewhere = None if exists else panel_elsewhere(path.parent, number)
+    if elsewhere:
+        raise PlanError(f"{elsewhere.message}, so nothing is sent; {elsewhere.hint}")
     reviewers = tuple(_reviewers_of(path)) if exists else starter_panel(number, design=design)
     if not reviewers:
         where = path.relative_to(project.root).as_posix()

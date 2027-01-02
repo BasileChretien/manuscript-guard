@@ -13482,6 +13482,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `tests/test_hooks.py::test_a_command_that_only_names_publishing_is_asked_not_refused`
   and `tests/test_hooks.py::test_the_check_a_refusal_names_then_a_dry_run_is_let_through`.
 
+- **`2>&1` or `&>` before an option hides it from the guards that are patterns.** The guards of
+  `references`, `review --leave`, `communicate approve`, `--done` and `--abandon`, `verify
+  --package`, `audit` and a build for submission read the command as text up to a `;`, `&` or `|`,
+  which is where a command ends, so `references 2>&1 --refuse c1` is not put to the person. Written
+  where a redirection most often stands, at the end, or as `>out.txt`, it hides nothing. The guards
+  that read shell words (`deposit`, `communicate --post`, `report-issue`, `journal`, `record search`
+  and `vault`) read past one anywhere, and past a comment (`hooks_words._readings`). The patterns
+  need no second reading for a comment: an apostrophe is a letter to them.
+  Pinned by `tests/test_hooks_comments.py::test_a_pattern_stops_at_the_sign_of_a_redirection`.
+
 - **A terminal can be stood in for.** `--publish` takes the typed DOI only from standard input
   that is a terminal, and a pseudo-terminal a wrapper makes (`script -qc ...` with its input
   piped) is one: an agent that runs the command that way, past the hook, can type the DOI.

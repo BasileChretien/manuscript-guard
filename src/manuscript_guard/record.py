@@ -633,6 +633,42 @@ def _texts_read(
     return written, shown, latex, ""
 
 
+def _no_yaml(path: Path, exc: Exception) -> str:
+    """Why a record cannot be read, by the place where YAML stops: the parser's own message is
+    several lines, with the reader's sentence and a caret under it."""
+    mark = getattr(exc.__cause__, "problem_mark", None)
+    if mark is None:
+        return str(exc)
+    return (
+        f"{path.name} cannot be read as YAML: line {mark.line + 1}, column {mark.column + 1}: "
+        f"{exc.__cause__.problem}. It is not sealed. A value that holds a colon and a space goes "
+        "in quotes"
+    )
+
+
+def _key_twice(text: str) -> tuple[str, int] | None:
+    """The first key that stands twice in one mapping of `text`, and the line of the second."""
+    import yaml
+
+    found, met, nodes = [], set(), [yaml.compose(text, Loader=yaml.SafeLoader)]
+    while nodes:
+        node = nodes.pop()
+        if id(node) in met or not isinstance(node, yaml.CollectionNode):
+            continue
+        met.add(id(node))  # an alias leads to a node again
+        if isinstance(node, yaml.SequenceNode):
+            nodes += node.value
+            continue
+        keys: set[object] = set()
+        for key, value in node.value:
+            if key.value in keys:
+                found.append((key.start_mark.line + 1, key.value))
+            keys.add(key.value)
+            nodes.append(value)
+    line, key = min(found, default=(0, ""))
+    return (key, line) if line else None
+
+
 def _seal(path: Path, schema: str, quotes_check=None) -> Sealed:
     """Add `reading_sha256` to the reading at `path`, which fits `schema`, and before it what
     `quotes_check` finds of its quotes, where it is given and finds anything."""
@@ -644,7 +680,14 @@ def _seal(path: Path, schema: str, quotes_check=None) -> Sealed:
     try:
         document = read_structured(path)
     except ContractError as exc:
-        raise RecordError(str(exc)) from None
+        raise RecordError(_no_yaml(path, exc)) from None
+    twice = _key_twice(path.read_bytes().decode("utf-8"))
+    if twice:
+        raise RecordError(
+            f"{path.name}: `{twice[0]}` is written twice in one place, on line {twice[1]} the "
+            "second time. YAML keeps the last and drops the other, so it is not sealed: keep one, "
+            "or make two findings of them"
+        )
     report = validate(document, schema, path)
     if not report.ok or not isinstance(document, dict):
         said = "; ".join(finding.message for finding in report.findings[:3])

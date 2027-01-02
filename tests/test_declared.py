@@ -238,6 +238,16 @@ def _broken(row: declared.Declared) -> Iterator[tuple[declared.Declared, str]]:
                 yield put(replace(effect, when=(*fewer, rest))), f"without {value!r}"
 
 
+def test_an_import_says_that_it_records_an_approval_too() -> None:
+    """Since R10 (#1393) a co-author's file can hold their approval of the paper. The hook says so
+    when it puts an import to the person, and the desktop app shows this before the yes."""
+    from manuscript_guard.hooks import _approves
+
+    [effect] = declared.COMMANDS["checker"].effects
+    for said in (effect.says, _approves("manuscript-guard checker import --answers a.json")):
+        assert "their approval of the paper where the file holds one" in said
+
+
 def test_every_effect_is_one_a_command_line_can_have() -> None:
     """A value no argument takes, or a kind misspelt, is an effect that never applies."""
     parsed = _commands_of(build_parser())

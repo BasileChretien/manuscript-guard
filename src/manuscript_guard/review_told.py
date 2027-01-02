@@ -104,7 +104,7 @@ class _Said:
 
     def __init__(self, read: ReviewRead) -> None:
         keyed = _keyed(read.report)
-        # By the panel's file: two of them may have one number.
+        # By the panel's file, which a finding of a round names.
         self._rounds: dict[Path, list[dict[str, Any]]] = {one.path: [] for one in read.rounds}
         self._readings: dict[tuple[Path, Path], list[dict[str, Any]]] = {}
         self._raised: dict[tuple[Path, int], list[dict[str, Any]]] = {}
@@ -132,7 +132,7 @@ class _Said:
         return self._readings.pop((panel, path), [])
 
     def of_raised(self, path: Path, place: int) -> list[dict[str, Any]]:
-        """One for each time the reading is given: two panels of one number share it."""
+        """Handed out once, though two reviewers of one id are both given the reading."""
         left = self._raised.get((path, place), [])
         return [left.pop(0)] if left else []
 

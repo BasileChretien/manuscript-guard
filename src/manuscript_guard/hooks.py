@@ -74,7 +74,12 @@ from manuscript_guard.hooks_vault import (
 from manuscript_guard.hooks_words import (
     _NAMES_TOOL,
     _TOOL_WORD,
+    Readings,
+    _bare_reading,
     _command_words,
+    _joined,
+    _readings,
+    _stricter,
     _tool_words,
     _without_messages,
 )
@@ -308,17 +313,16 @@ def _deposits(command: str) -> tuple[str | None, str | None]:
     the bundle or ask for a DOI with the author's token; and any command that names the
     tool, `deposit` and one of the three options in a form not read exactly, or outside an
     invocation of `deposit`: a grep of the documentation, an echo, a pull request's body."""
-    # A line continued in bash or PowerShell, read both ways: the break as a space, and as
-    # nothing, which is how a shell reads one inside a word (`--sta\` then `ge`).
-    # A lone carriage return ends a line, and so an invocation, as a line feed does.
-    joined = [re.sub(r"\r(?!\n)", "\n", re.sub(r"[\\`]\r?\n", between, command))
-              for between in (" ", "")]  # fmt: skip
+    joined = _joined(command)
     texts = [*joined, *(re.sub("[\\\\`'\"]", "", text) for text in joined)]
     if not any(_NAMES_TOOL.search(text) and re.search(r"(?i)\bdeposit\b", text)
                and re.search(r"(?i)--(?:publish|stage|reserve-doi)\b", text)
                for text in texts):  # fmt: skip
         return None, None
-    readings = [_command_words(text, posix=posix) for text in joined for posix in (True, False)]
+    return _stricter(command, _deposits_as_read)
+
+
+def _deposits_as_read(readings: Readings) -> tuple[str | None, str | None]:
     flags: set[str] = set()
     named_elsewhere = False
     for invocations, _clean in readings:
@@ -602,12 +606,12 @@ def _gives(command: str, subcommand: str, *options: str) -> bool:
     """Whether this command runs the tool's `subcommand` with one of `options`, as far as its words
     tell. They are shell words, so that a quoted note holding a `;`, an `&` or a line does not hide
     an option after it, and an option inside a quoted note is not one. A command that names them and
-    whose words cannot be read exactly is taken to give it."""
+    whose words cannot be read exactly is taken to give it. Nor is it hidden by an apostrophe in
+    each of two comments, or by the name of a file the output goes to (`_readings`)."""
     flag = f"--(?:{'|'.join(options)})"
     named, given = re.compile(rf"(?i)\b{subcommand}\b"), re.compile(rf"(?i){flag}(?![\w-])")
     word_given = re.compile(rf"(?is){flag}(?:=.*)?")
-    joined = [re.sub(r"\r(?!\n)", "\n", re.sub(r"[\\`]\r?\n", between, command))
-              for between in (" ", "")]  # fmt: skip
+    joined = _joined(command)
     texts = [*joined, *(re.sub("[\\\\`'\"]", "", text) for text in joined)]
 
     def names(text: str) -> bool:
@@ -615,8 +619,8 @@ def _gives(command: str, subcommand: str, *options: str) -> bool:
 
     if not any(map(names, texts)):
         return False
-    readings = [_command_words(text, posix=posix) for text in joined for posix in (True, False)]
-    for invocations, clean in readings:
+    as_written, bare = _readings(command)
+    for invocations, clean in (*as_written, *bare):
         if not clean:
             return True
         for words in invocations:
@@ -802,7 +806,13 @@ def _files_a_search(command: str) -> bool:
     readings are clean: an apostrophe in a comment hides what follows it from the words."""
     if "record" not in command.casefold():
         return False  # the guard reads every shell command, a long heredoc too
-    readings = [_command_words(command, posix=posix) for posix in (True, False)]
+    as_written = [_command_words(command, posix=posix) for posix in (True, False)]
+    if _files_as_read(as_written, command):
+        return True
+    return bool(_NAMES_TOOL.search(command)) and _files_as_read(_bare_reading(command), command)
+
+
+def _files_as_read(readings: Readings, command: str) -> bool:
     texts = []
     for words in (words for invocations, _clean in readings for words in invocations):
         tool = _tool_words(words)
@@ -951,13 +961,15 @@ def _posts(command: str) -> tuple[str | None, str | None]:
     shells' reading: it posts in public under the author's name. Put to the person: a command
     that names the tool, `communicate` and `--post` in a form not read exactly, or outside an
     invocation of `communicate`: a grep of the documentation, an echo."""
-    joined = [re.sub(r"\r(?!\n)", "\n", re.sub(r"[\\`]\r?\n", between, command))
-              for between in (" ", "")]  # fmt: skip
+    joined = _joined(command)
     texts = [*joined, *(re.sub("[\\\\`'\"]", "", text) for text in joined)]
     if not any(_NAMES_TOOL.search(text) and re.search(r"(?i)\bcommunicate\b", text)
                and re.search(r"(?i)--post(?![\w-])", text) for text in texts):  # fmt: skip
         return None, None
-    readings = [_command_words(text, posix=posix) for text in joined for posix in (True, False)]
+    return _stricter(command, _posts_as_read)
+
+
+def _posts_as_read(readings: Readings) -> tuple[str | None, str | None]:
     posting = named_elsewhere = False
     for invocations, _clean in readings:
         for words in invocations:
